@@ -38,6 +38,10 @@ header {
 
 .game .x { stroke: var(--blue); }
 .game .o, .game .flame { stroke: var(--pink); }
+.game .blue-box { fill: rgb(127 168 255 / 0.55); }
+.game .pink-box { fill: rgb(255 134 171 / 0.55); }
+.game .lines { stroke: #c3b3e8; stroke-width: 4; }
+.game .dots { stroke: var(--text); stroke-width: 10; }
 .game .window { stroke: var(--blue); }
 .game .rock { stroke: #c3b3e8; stroke-width: 4; stroke-linejoin: round; }
 .game .ship { stroke: var(--text); stroke-width: 22; stroke-linejoin: round; }

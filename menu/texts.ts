@@ -3,6 +3,7 @@ import type { Language } from '../shared/language.ts';
 const en = {
   title: 'Games',
   ticTacToe: 'Tic-tac-toe',
+  dotsAndBoxes: 'Dots and Boxes',
   spaceRocks: 'Space Rocks',
   settings: 'Settings',
   language: 'Language',
@@ -15,6 +16,7 @@ export const TEXTS: Record<Language, typeof en> = {
   nl: {
     title: 'Spelletjes',
     ticTacToe: 'Boter-kaas-en-eieren',
+    dotsAndBoxes: 'Kamertjes verhuren',
     spaceRocks: 'Space Rocks',
     settings: 'Instellingen',
     language: 'Taal',

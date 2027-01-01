@@ -1,0 +1,117 @@
+.page { gap: 12px; max-width: 500px; }
+
+/* On a phone, the opponent is at the bottom of the screen, within reach of the thumb. */
+@media (max-width: 600px) {
+  body { display: flex; min-height: 100vh; min-height: 100dvh; }
+  #opponent { order: 1; margin-top: auto; }
+}
+
+.blue { --player: var(--blue); }
+.pink { --player: var(--pink); }
+
+header { display: flex; align-items: center; gap: 8px; }
+
+#status { flex: 1; font-size: 1.0625rem; font-weight: 600; line-height: 1.2; text-align: center; }
+#status.blue, #status.pink { color: var(--player); }
+
+#mute[aria-pressed="true"] .sound-on,
+#mute[aria-pressed="false"] .sound-off { display: none; }
+
+dl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin: 0; text-align: center; }
+dt { color: var(--player, var(--text)); font-size: 0.875rem; }
+dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+#score div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--tile);
+  transition: border-color 0.15s;
+}
+
+#score .active { border-color: var(--player); }
+
+/* The whole board stays in view: nothing scrolls while sliding to a line. Its shape (width / height) comes from main.ts. */
+#board {
+  display: block;
+  width: min(100%, (100vh - 212px) * var(--shape));
+  width: min(100%, (100dvh - 212px - env(safe-area-inset-bottom)) * var(--shape));
+  margin: 0 auto;
+  border-radius: var(--radius);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#board.waiting { cursor: default; }
+
+#board line { stroke: rgb(170 125 255 / 0.2); stroke-width: 0.05; stroke-linecap: round; }
+#board line.drawn { stroke: #cdbff0; stroke-width: 0.1; }
+#board line.last { stroke: var(--player); stroke-width: 0.15; }
+#board line.chosen { stroke: var(--player); stroke-width: 0.2; opacity: 0.75; }
+#board circle { fill: var(--text); }
+
+#board rect { fill: var(--player, none); opacity: 0.55; transform-box: fill-box; transform-origin: center; }
+#board rect.blue, #board rect.pink { animation: claim 0.25s ease-out; }
+@keyframes claim { from { transform: scale(0.3); opacity: 0; } }
+
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; transition: opacity 0.15s; }
+fieldset:disabled { opacity: 0.35; }
+legend { margin-bottom: 8px; padding: 0; }
+
+.choices { display: flex; padding: 4px; border-radius: 14px; background: var(--tile); }
+dialog .choices { background: var(--background); }
+.choices label { position: relative; flex: 1; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+
+.choices span {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 10px;
+  color: var(--text-soft);
+  font-size: min(0.9375rem, 4.2vw);
+}
+
+.choices input:checked + span { background: var(--tile-active); color: var(--text); font-weight: 600; }
+.choices input:focus-visible + span { outline: 3px solid var(--text); }
+
+.hint { color: var(--text-soft); font-size: 0.875rem; }
+
+#reset {
+  min-height: 48px;
+  border: 2px solid var(--surface-active);
+  border-radius: var(--radius);
+  background: none;
+}
+
+#reset.confirm { border-color: var(--pink); color: var(--pink); font-weight: 600; }
+#reset:disabled { color: var(--text-soft); cursor: default; }
+
+#over h2 { text-align: center; }
+#final dd { font-size: 2.5rem; }
+#over section { padding: 12px; border-radius: var(--radius); background: var(--background); }
+#over h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; color: var(--text-soft); font-size: 0.875rem; font-weight: 400; }
+
+#actions { display: grid; gap: 10px; }
+#quit {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  border-radius: var(--radius);
+  background: var(--surface-active);
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (hover: hover) { #quit:hover { background: #4d3a7a; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #board rect.blue, #board rect.pink { animation: none; }
+}
