@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Games</title>
+  <meta name="description" content="Classic games for your phone.">
+  <meta name="theme-color" content="#1b1230">
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/menu/menu.css">
+</head>
+<body>
+  <main class="page">
+    <h1 data-text="title">Games</h1>
+    <!-- One link for each game; the texts are in menu/texts.ts. -->
+    <nav class="games" aria-label="Games" data-label="title">
+      <a class="game" href="/tic-tac-toe/">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path class="x" d="M14 14 42 42M42 14 14 42M58 58 86 86M86 58 58 86"/>
+          <path class="o" d="M72 13a15 15 0 1 0 .01 0M28 57a15 15 0 1 0 .01 0"/>
+        </svg>
+        <span data-text="ticTacToe">Tic-tac-toe</span>
+      </a>
+    </nav>
+    <label class="language">
+      <span data-text="language">Language</span>
+      <select id="language">
+        <option value="auto" data-text="automatic">Same as phone</option>
+        <option value="nl" lang="nl">Nederlands</option>
+        <option value="en" lang="en">English</option>
+      </select>
+    </label>
+  </main>
+  <script type="module" src="/menu/menu.ts"></script>
+</body>
+</html>

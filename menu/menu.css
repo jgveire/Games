@@ -1,0 +1,47 @@
+.games {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.game:active { background: var(--surface-active); }
+
+.game svg {
+  width: 100%;
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.game .x { stroke: var(--blue); }
+.game .o { stroke: var(--pink); }
+
+.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--text-soft);
+}
+
+.language select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}

@@ -1,0 +1,55 @@
+/* The look shared by the menu and all games. */
+
+:root {
+  color-scheme: dark;
+  --background: #1b1230;
+  --surface: #2a1e47;
+  --surface-active: #3d2d63;
+  --text: #f1ecfb;
+  --text-soft: #b5a8d1;
+  --blue: #7fa8ff;
+  --pink: #ff86ab;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html { height: 100%; }
+
+body {
+  min-height: 100%;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--background);
+  color: var(--text);
+  font: 16px/1.4 system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, p { margin: 0; }
+
+button, select { font: inherit; color: inherit; }
+
+button { cursor: pointer; touch-action: manipulation; }
+
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

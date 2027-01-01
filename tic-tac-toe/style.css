@@ -1,0 +1,147 @@
+.page { gap: 16px; }
+
+.x { color: var(--blue); }
+.o { color: var(--pink); }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+h1 { font-size: 1.25rem; text-align: center; }
+
+.round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: inherit;
+}
+
+.round svg { width: 24px; }
+
+#mute[aria-pressed="true"] .sound-on,
+#mute[aria-pressed="false"] .sound-off { display: none; }
+
+#options { display: grid; gap: 8px; }
+
+.choices {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+/* Keeps its space, so the board doesn't jump. */
+#levels:disabled { visibility: hidden; }
+
+.choices label { position: relative; flex: 1; cursor: pointer; }
+
+.choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choices span {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 10px;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+
+.choices input:checked + span {
+  background: var(--surface-active);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.choices input:focus-visible + span { outline: 3px solid var(--text); }
+
+#scores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  text-align: center;
+}
+
+#scores dt { font-size: 0.875rem; }
+#scores dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+
+#status { min-height: 1.4em; font-size: 1.125rem; font-weight: 600; text-align: center; }
+
+#board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  /* Leaves room for the rest on a low screen. */
+  width: min(100%, max(220px, 100dvh - 400px));
+  margin: 0 auto;
+}
+
+.cell {
+  aspect-ratio: 1;
+  padding: 20%;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.cell[aria-disabled="true"] { cursor: default; }
+.cell:not([aria-disabled="true"]):active { background: var(--surface-active); }
+
+.cell svg { display: block; width: 100%; overflow: visible; }
+
+.cell path, #strike line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: draw 0.25s ease-out backwards;
+}
+
+.cell path { stroke-width: 18; }
+.cell path + path { animation-delay: 0.15s; }
+
+#board.finished .cell:not(.winning) svg { opacity: 0.35; transition: opacity 0.3s 0.3s; }
+
+#strike { position: absolute; inset: 0; width: 100%; pointer-events: none; }
+#strike line { stroke: var(--text); stroke-width: 8; animation-duration: 0.4s; animation-delay: 0.3s; }
+
+/* Hidden at the start: a round line end would otherwise show as a dot. */
+@keyframes draw {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  1% { opacity: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+#next {
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--background);
+  font-weight: 700;
+}
+
+#next:disabled { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cell path, #strike line { animation: none; }
+  #board.finished .cell:not(.winning) svg { transition: none; }
+}

@@ -1,0 +1,58 @@
+import type { Language } from '../shared/language.ts';
+
+const en = {
+  labels: {
+    title: 'Tic-tac-toe',
+    back: 'All games',
+    mute: 'Mute sound',
+    opponent: 'Opponent',
+    computer: 'Computer',
+    friend: '2 players',
+    difficulty: 'Difficulty',
+    easy: 'Easy',
+    medium: 'Medium',
+    hard: 'Hard',
+    draws: 'Draws',
+    next: 'Next round',
+  },
+  you: 'You',
+  yourTurn: 'Your turn',
+  computerTurn: 'Computer is thinking…',
+  youWin: 'You win!',
+  computerWins: 'Computer wins',
+  draw: 'It’s a draw',
+  turn: (player: string) => `${player}’s turn`,
+  wins: (player: string) => `${player} wins!`,
+  cell: (row: number, column: number, content: string) => `Row ${row}, column ${column}: ${content}`,
+  empty: 'empty',
+};
+
+export const TEXTS: Record<Language, typeof en> = {
+  en,
+  nl: {
+    labels: {
+      title: 'Boter-kaas-en-eieren',
+      back: 'Alle spelletjes',
+      mute: 'Geluid uit',
+      opponent: 'Tegenstander',
+      computer: 'Computer',
+      friend: '2 spelers',
+      difficulty: 'Niveau',
+      easy: 'Makkelijk',
+      medium: 'Gemiddeld',
+      hard: 'Moeilijk',
+      draws: 'Gelijk',
+      next: 'Volgende ronde',
+    },
+    you: 'Jij',
+    yourTurn: 'Jij bent aan de beurt',
+    computerTurn: 'Computer denkt na…',
+    youWin: 'Je hebt gewonnen!',
+    computerWins: 'Computer wint',
+    draw: 'Gelijkspel',
+    turn: (player) => `${player} is aan de beurt`,
+    wins: (player) => `${player} wint!`,
+    cell: (row, column, content) => `Rij ${row}, kolom ${column}: ${content}`,
+    empty: 'leeg',
+  },
+};

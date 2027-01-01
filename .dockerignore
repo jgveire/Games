@@ -1,0 +1,7 @@
+.git
+.github
+.claude
+deploy
+dist
+node_modules
+README.md

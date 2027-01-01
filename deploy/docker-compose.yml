@@ -1,0 +1,26 @@
+# Runs Games on the server. Caddy (Caddy folder in the Statler repository) is the public entry point (HTTPS)
+# and forwards the Games domain to this container over the shared "proxy" network.
+# From this directory: docker compose up -d
+# See README.md in this directory.
+
+# Without an explicit name the project would be called after its folder ("deploy"), just like the other apps', and
+# they would overwrite each other's containers.
+name: games
+
+services:
+  # The name is also the address on the shared network, so it must be unique there.
+  games:
+    # Built and pushed by GitHub Actions on every push to main. GAMES_TAG in .env pins a version
+    # (e.g. sha-1a2b3c4) to roll back; the update timer then keeps that version.
+    image: ghcr.io/jgveire/games:${GAMES_TAG:-latest}
+    restart: unless-stopped
+    # Not published on the host: only reachable through Caddy.
+    expose:
+      - "8080"
+    networks:
+      - proxy
+
+networks:
+  # Shared with Caddy and the other apps. Created once on the server: docker network create proxy
+  proxy:
+    external: true
