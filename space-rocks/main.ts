@@ -136,6 +136,7 @@ function showPanel(isBest = false): void {
   find('#final-score').textContent = String(world.score);
   find('#best').textContent = String(best);
   find('#help').hidden = state === 'over';
+  find('#quit').hidden = state !== 'over';
   playButton.textContent = { ready: texts.start, playing: '', paused: texts.resume, over: texts.again }[state];
   panel.hidden = false;
   playButton.focus({ preventScroll: true });

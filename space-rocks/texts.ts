@@ -4,6 +4,7 @@ const en = {
   labels: {
     title: 'Space Rocks',
     back: 'All games',
+    quit: 'Quit',
     mute: 'Mute sound',
     pause: 'Pause',
     bomb: 'Smart bomb',
@@ -34,6 +35,7 @@ export const TEXTS: Record<Language, typeof en> = {
     labels: {
       title: 'Space Rocks',
       back: 'Alle spelletjes',
+      quit: 'Stoppen',
       mute: 'Geluid uit',
       pause: 'Pauze',
       bomb: 'Slimme bom',

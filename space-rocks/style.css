@@ -88,13 +88,17 @@ body.touch .keys,
 body:not(.touch) .touch { display: none; }
 
 /* Always in view, also when a low screen has to scroll. */
-#play {
-  position: sticky;
-  bottom: 0;
+#actions { position: sticky; bottom: 0; display: grid; gap: 10px; }
+
+#play,
+#quit {
+  display: grid;
+  place-items: center;
   min-height: 52px;
   border: 0;
   border-radius: var(--radius);
-  background: var(--text);
-  color: var(--background);
   font-weight: 700;
 }
+
+#play { background: var(--text); color: var(--background); }
+#quit { background: var(--surface-active); color: var(--text); text-decoration: none; }
