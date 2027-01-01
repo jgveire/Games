@@ -30,11 +30,22 @@ export interface Missile extends Place { angle: number; speed: number; time: num
 export interface Bullet extends Shot {
   radius: number;
   /** Something else than a shot. */
-  look?: 'ice' | 'fire' | 'crystal' | 'spore';
+  look?: 'ice' | 'fire' | 'crystal' | 'spore' | 'shell';
   /** Seconds until it bursts into shots. */
   fuse?: number;
   /** Seconds left of following the ship. */
   follows?: number;
+}
+/** The gun as large as a building on the hull of the mothership. */
+export interface Cannon extends Place {
+  /** Where it points: 0 is down. */
+  angle: number;
+  health: number;
+  nextShot: number;
+  /** Seconds until the shells leave, while its barrels light up. */
+  charge: number;
+  flash: number;
+  isWreck: boolean;
 }
 export interface Pickup extends Place { kind: PickupKind; time: number }
 /** A tentacle that comes down over the whole height, after a warning. */
@@ -74,8 +85,8 @@ export interface Controls {
 
 /** What happened, for the sounds and effects. */
 export type GameEvent =
-  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' }
-  | { type: 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
+  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'charge' | 'shell' }
+  | { type: 'cannonDown' | 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
 
@@ -93,6 +104,16 @@ export const IMPACT_SIZE = 40;
 const IMPACT_SECONDS = 0.12;
 export const GEYSER_SECONDS = 0.5;
 const GEYSERS = Object.entries(LANDMARKS.moon).filter(([name]) => name.startsWith('geyser')).map(([, place]) => place);
+export const CANNON = {
+  /** Almost a whole pass of hits with the best guns, whatever the difficulty. */
+  health: 165, points: 3000, reload: 5, charge: 1.1, size: 33,
+  /** How fast it turns, in radians per second. */
+  turn: 0.4,
+  /** The ends of its barrels, and how fast the shells are. */
+  reach: 52, side: 11, speed: 1.9, radius: 9,
+};
+/** How far above the screen it already exists. */
+const CANNON_ABOVE = 70;
 /** How fast a spore turns towards the ship. */
 const SPORE_TURN = 0.85;
 /** The steps of a dive, in seconds after its start: gone, up again at the ship, down again, back at the top. */
@@ -156,7 +177,7 @@ const SHOT_SPEED = 620;
 /** How long you have missiles after picking them up. */
 export const MISSILE_SECONDS = 10;
 const MISSILE = {
-  interval: 0.5, damage: 5,
+  interval: 1, damage: 5,
   /** For every other enemy this close to the hit. */
   blast: 2, reach: 48,
   start: 160, acceleration: 800, speed: 560,
@@ -246,6 +267,7 @@ export class World {
   impacts: Impact[] = [];
   beams: Beam[] = [];
   boss: Boss | undefined;
+  cannon: Cannon | undefined;
   state: 'flying' | 'warning' | 'boss' | 'won' | 'lost' = 'flying';
   time = 0;
   /** How far the landscape has moved. */
@@ -256,6 +278,7 @@ export class World {
   hasShield = false;
   safe = 1.5;
 
+  private readonly difficulty: Difficulty;
   private readonly settings: (typeof DIFFICULTIES)[Difficulty];
   private readonly random: () => number;
   private readonly arrivals: { at: number; enemy: Enemy }[];
@@ -269,10 +292,12 @@ export class World {
   constructor({ level, difficulty, power = startPower(level), random = Math.random }: Start) {
     this.level = level;
     this.plan = LEVELS[level]!;
+    this.difficulty = difficulty;
     this.settings = DIFFICULTIES[difficulty];
     this.power = power;
     this.random = random;
     this.arrivals = this.plan.waves.flatMap((wave) => this.expand(wave)).sort((a, b) => a.at - b.at);
+    this.moveCannon(0);
   }
 
   /** One for finishing, one more for losing at most one life, and the third for losing none. */
@@ -310,6 +335,7 @@ export class World {
     for (const enemy of this.enemies) this.moveEnemy(enemy, dt);
     this.enemies = this.enemies.filter((enemy) => !this.isGone(enemy));
     this.moveOn(dt);
+    this.moveCannon(dt);
     this.movePickups(dt);
     this.changeBullets(dt);
 
@@ -407,7 +433,8 @@ export class World {
   private checkShip(): void {
     if (this.safe || this.state === 'won') return;
     const { x, y } = this.ship;
-    const bullet = this.bullets.find((other) => Math.hypot(other.x - x, other.y - y) < other.radius + SHIP_RADIUS);
+    const bullets = this.bullets.filter((other) => Math.hypot(other.x - x, other.y - y) < other.radius + SHIP_RADIUS);
+    const isShell = bullets.some(({ look }) => look === 'shell');
     // Ground enemies are far below.
     const enemy = this.enemies.find((other) => other.kind !== 'ground' && this.touches(other, ENEMIES[other.kind], SHIP_RADIUS, 0.8));
     const boss = this.boss && bossUp(this.boss) > OUT_OF_REACH && this.touches(this.boss, BOSSES[this.boss.kind], SHIP_RADIUS, 0.8);
@@ -415,16 +442,18 @@ export class World {
     const beam = this.beams.some((other) => this.isInBeam(other));
     const strike = this.strikes.some((other) => other.time > STRIKE_WARNING && Math.abs(other.x - x) < STRIKE_HALF_WIDTH + SHIP_RADIUS / 2);
     const impact = this.impacts.some((other) => other.time > IMPACT_WARNING && Math.hypot(other.x - x, other.y - y) < IMPACT_SIZE + SHIP_RADIUS / 2);
-    if (!bullet && !enemy && !boss && !guard && !strike && !impact && !beam) return;
+    if (!bullets.length && !enemy && !boss && !guard && !strike && !impact && !beam) return;
     if (enemy) this.damage(enemy, 10);
     // A fair chance to recover.
     this.bullets = [];
-    if (this.hasShield) {
+    // A shell goes straight through the shield.
+    if (this.hasShield && !isShell) {
       this.hasShield = false;
       this.safe = 1.2;
       this.events.push({ type: 'shieldLost', x, y });
       return;
     }
+    this.hasShield = false;
     this.lives--;
     this.power = Math.max(1, this.power - 1);
     this.missileTime = 0;
@@ -592,11 +621,13 @@ export class World {
 
   private hitSomething(shot: Place, amount = 1): boolean {
     const enemy = this.enemyAt(shot);
-    const { boss } = this;
+    const { boss, cannon } = this;
     if (enemy) this.damage(enemy, amount);
     else if (boss && this.state === 'boss' && this.hitGuard(boss, shot, amount)) return true;
     else if (boss && this.state === 'boss' && hasBubble(boss) && Math.hypot(shot.x - boss.x, shot.y - boss.y) < BUBBLE_SIZE) boss.bubbleHit = 0.12;
     else if (boss && this.state === 'boss' && bossUp(boss) > OUT_OF_REACH && isInside(shot, boss, BOSSES[boss.kind])) this.damageBoss(boss, amount);
+    // While it is off, shots fly over it, so it doesn't protect the boss.
+    else if (cannon && this.isCannonOn && cannon.y > 0 && Math.hypot(shot.x - cannon.x, shot.y - cannon.y) < CANNON.size) this.damageCannon(cannon, amount);
     else return false;
     this.events.push({ type: 'spark', x: shot.x, y: shot.y });
     return true;
@@ -669,7 +700,7 @@ export class World {
       this.events.push({ type: 'warning' });
     } else if (this.state === 'warning' && this.stateTime > WARNING_SECONDS && !this.boss) {
       // Stronger for a stronger ship, so the fight takes about as long. Missiles do about twice as much as they add here, so they still help.
-      const health = Math.round(this.plan.bossHealth * this.settings.health * (0.55 + 0.15 * this.power) + this.missileTime * 10);
+      const health = Math.round(this.plan.bossHealth * this.settings.health * (0.55 + 0.15 * this.power) + this.missileTime * 5);
       this.boss = {
         kind: this.plan.boss, x: WIDTH / 2, y: -140, time: 0, health, maxHealth: health,
         angry: false, nextAttack: 0.6, attack: 0, flash: 0,
@@ -677,6 +708,66 @@ export class World {
       this.protect(this.boss);
     }
     if (this.boss) this.moveBoss(this.boss, dt);
+  }
+
+  /** It is part of the landscape, so every time that comes by there is a new one. */
+  private moveCannon(dt: number): void {
+    if (this.plan.theme !== 'mothership') return;
+    const place = LANDMARKS.mothership.cannon;
+    const y = ((place.y + this.distance + CANNON_ABOVE) % LANDSCAPE_LENGTH) - CANNON_ABOVE;
+    if (!this.cannon || y < this.cannon.y) {
+      this.cannon = {
+        x: place.x, y, angle: -0.5, health: CANNON.health,
+        nextShot: CANNON.reload * this.settings.reload * 0.5, charge: 0, flash: 0, isWreck: false,
+      };
+    }
+    const { cannon, ship } = this;
+    cannon.y = y;
+    cannon.flash = Math.max(0, cannon.flash - dt);
+    if (!this.isCannonOn) {
+      cannon.charge = 0;
+      return;
+    }
+    if (cannon.charge) {
+      // It doesn't turn now, so you can see where the shells will go.
+      cannon.charge = Math.max(0, cannon.charge - dt);
+      if (!cannon.charge) this.fireCannon(cannon);
+      return;
+    }
+    const turn = Math.atan2(ship.x - cannon.x, ship.y - y) - cannon.angle;
+    const fastest = CANNON.turn * this.settings.speed * dt;
+    cannon.angle += Math.max(-fastest, Math.min(fastest, Math.atan2(Math.sin(turn), Math.cos(turn))));
+    // Not while it is only partly on the screen.
+    if (y < 20 || y > this.height - 40) return;
+    cannon.nextShot -= dt;
+    if (cannon.nextShot > 0) return;
+    cannon.nextShot = CANNON.reload * this.settings.reload - CANNON.charge;
+    cannon.charge = CANNON.charge;
+    this.events.push({ type: 'charge' });
+  }
+
+  /** The boss is enough to watch, except for the best. */
+  private get isCannonOn(): boolean {
+    return !!this.cannon && !this.cannon.isWreck && (this.state === 'flying' || (this.difficulty === 'hard' && this.state !== 'won'));
+  }
+
+  private fireCannon({ x, y, angle }: Cannon): void {
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+    for (const side of [-CANNON.side, CANNON.side]) {
+      this.shoot({ x: x + sin * CANNON.reach + cos * side, y: y + cos * CANNON.reach - sin * side }, angle, CANNON.speed, CANNON.radius, 'shell');
+    }
+    this.events.push({ type: 'shell' });
+  }
+
+  private damageCannon(cannon: Cannon, amount: number): void {
+    cannon.health -= amount;
+    cannon.flash = 0.06;
+    if (cannon.health > 0) return;
+    const { x, y } = cannon;
+    Object.assign(cannon, { isWreck: true, charge: 0 });
+    this.score += CANNON.points;
+    this.pickups.push({ x, y, kind: 'shield', time: 0 });
+    this.events.push({ type: 'cannonDown', x, y });
   }
 
   /** Each geyser on the map erupts once while it passes by, near the ship. */

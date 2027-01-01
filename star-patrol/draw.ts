@@ -6,8 +6,8 @@ import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
-import type { Boss, Enemy, GameEvent, World } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
+import type { Boss, Cannon, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
   kind: 'fire' | 'smoke' | 'dust' | 'snow' | 'flash' | 'spark' | 'ring';
@@ -89,6 +89,8 @@ export class Picture {
   private spritesFor = '';
   private particles: Particle[] = [];
   private shake = 0;
+  /** How far the barrels of the cannon have jumped back, from 1 to 0. */
+  private recoil = 0;
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -154,6 +156,14 @@ export class Picture {
       } else if (event.type === 'burst') {
         this.add('snow', event.x, event.y, 6, 110, 0.5, 20);
         this.ring(event.x, event.y, 34, 0.25);
+      } else if (event.type === 'shell') {
+        this.recoil = 1;
+        this.shake = Math.max(this.shake, 0.15);
+      } else if (event.type === 'cannonDown') {
+        for (let i = 0; i < 5; i++) this.blast(event.x + (Math.random() - 0.5) * 80, event.y + (Math.random() - 0.5) * 70, 1.6, i * 0.1);
+        this.blast(event.x, event.y, 4, 0.4);
+        this.ring(event.x, event.y, 180, 0.7, 0.4);
+        this.shake = 0.8;
       } else if (event.type === 'strike') {
         this.shake = 0.3;
       } else if (event.type === 'angry' && world.boss) {
@@ -227,6 +237,7 @@ export class Picture {
       (canvas.height - world.height * zoom) / 2 + (Math.random() - 0.5) * jolt * this.scale);
 
     this.drawLandscape(world, scenery);
+    if (world.cannon) this.drawCannon(world.cannon, seconds, sprites);
     for (const enemy of world.enemies) if (enemy.kind === 'ground') this.drawGroundEnemy(enemy, world, sprites);
     this.drawClouds(world, scenery);
     const flakes = FLAKES[this.theme];
@@ -262,6 +273,8 @@ export class Picture {
     // On top of everything: what can hit you must always be visible.
     if (world.boss) this.drawBeams(world.boss, world);
     this.drawFire(world, sprites);
+    // All of these first, so the glow of one shell doesn't cover the other.
+    for (const { x, y, look } of world.bullets) if (look === 'shell') context.drawImage(sprites.pink, x - 34, y - 34, 68, 68);
     for (const { x, y, radius, look, fuse } of world.bullets) {
       if (look === 'fire') continue;
       if (look === 'crystal' || look === 'spore') {
@@ -271,6 +284,11 @@ export class Picture {
         // It trembles just before it bursts.
         const grown = fuse === undefined ? 1 : 1 + Math.max(0, 0.4 - fuse) * (0.5 + 0.4 * Math.sin(this.time * 50));
         this.image(thing.image, thing, x, y, this.time * (look === 'spore' ? 1.4 : 3) + radius, grown);
+        continue;
+      }
+      if (look === 'shell') {
+        const shell = sprites.part(look);
+        this.image(shell.image, shell, x, y, 0, 1 + 0.08 * Math.sin(this.time * 40));
         continue;
       }
       if (look === 'ice') {
@@ -430,6 +448,41 @@ export class Picture {
     if (world.boss && world.boss.kind !== 'kraken' && world.boss.kind !== 'worm') shadow(sprites.boss, world.boss.x, world.boss.y, 0, 34);
     if (world.state !== 'lost') shadow(this.ship(world, sprites), world.ship.x, world.ship.y, 0, 24);
     context.globalAlpha = 1;
+  }
+
+  private drawCannon({ x, y, angle, charge, flash, isWreck }: Cannon, seconds: number, sprites: Sprites): void {
+    const { context } = this;
+    if (y > 1000) return;
+    this.recoil = Math.max(0, this.recoil - seconds * 2.5);
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+    const [body, barrel] = [sprites.part('hullGun'), sprites.part('barrel')];
+    const barrels = [-CANNON.side, CANNON.side].map((side, i) => {
+      // One barrel of the wreck is bent.
+      const bend = isWreck && i ? 0.5 : 0;
+      const far = (isWreck ? 20 : 24) - this.recoil * 9;
+      return { x: x + Math.sin(angle + bend) * far + cos * side, y: y + Math.cos(angle + bend) * far - sin * side, turn: -angle - bend, endX: x + sin * CANNON.reach + cos * side, endY: y + cos * CANNON.reach - sin * side };
+    });
+    context.globalAlpha = 0.34;
+    for (const one of barrels) this.image(barrel.shadow, barrel, one.x + 7, one.y + 9, one.turn);
+    this.image(body.shadow, body, x + 7, y + 9, -angle);
+    context.globalAlpha = 1;
+    for (const one of barrels) this.sprite(barrel, one.x, one.y, one.turn, flash > 0);
+    this.sprite(body, x, y, -angle, flash > 0);
+    if (isWreck) {
+      // Burned black, and still on fire.
+      context.globalAlpha = 0.68;
+      for (const one of barrels) this.image(barrel.shadow, barrel, one.x, one.y, one.turn);
+      this.image(body.shadow, body, x, y, -angle);
+      context.globalAlpha = 1;
+      if (Math.random() < seconds * 14) this.add('smoke', x + (Math.random() - 0.5) * 34, y + (Math.random() - 0.5) * 30, 1, 22, 1.3, 42);
+      if (Math.random() < seconds * 22) this.add('fire', x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 26, 1, 18, 0.5, 24);
+    }
+    if (!charge) return;
+    const part = 1 - charge / CANNON.charge;
+    const size = (18 + part * 40) * (0.9 + Math.random() * 0.2);
+    context.globalCompositeOperation = 'lighter';
+    for (const { endX, endY } of barrels) context.drawImage(sprites.pink, endX - size / 2, endY - size / 2, size, size);
+    context.globalCompositeOperation = 'source-over';
   }
 
   private drawGroundEnemy(enemy: Enemy, world: World, sprites: Sprites): void {

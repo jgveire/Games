@@ -410,7 +410,7 @@ const MOON: Level = {
 const JUNGLE: Level = {
   theme: 'jungle',
   boss: 'queen',
-  bossHealth: 400,
+  bossHealth: 330,
   waves: [
     { at: 2, kind: 'light', path: 'zigzag', count: 8, gap: 0.32 },
     { at: 5, kind: 'light', path: 'zigzag', count: 8, gap: 0.32, mirror: true, drop: 'power' },

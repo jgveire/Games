@@ -1960,24 +1960,12 @@ function hullHangar(context: Context): void {
   ring(context, x + 2, y + 16, 7, 1.6, '#ffd27a');
 }
 
-/** A gun as large as a building; it points at the Earth. */
+/** Where the gun as large as a building turns; the gun itself is not part of the landscape. */
 function hullCannon(context: Context): void {
   const { x, y } = LANDMARKS.mothership.cannon;
   disc(context, x + 7, y + 8, 41, 'rgb(14 14 50 / 0.5)');
   for (const [size, color] of [[41, HULL.ink], [39.6, HULL.dark], [34, HULL.ink], [32.6, HULL.light]] as const) disc(context, x, y, size, color);
   for (let i = 0; i < 16; i++) disc(context, x + Math.cos(i * 0.393) * 36.8, y + Math.sin(i * 0.393) * 36.8, 1.4, i % 4 ? HULL.middle : HULL.pink);
-  at(context, x, y, 0.5, () => {
-    for (const side of [-12, 12]) {
-      context.fillStyle = 'rgb(14 14 50 / 0.45)';
-      context.fillRect(side - 2, 8, 13, 50);
-      part(context, side, 26, 11, 56, HULL.middle);
-      part(context, side, 50, 14, 9, HULL.red);
-      part(context, side, 14, 13.6, 7, HULL.dark);
-    }
-    part(context, 0, -4, 42, 34, HULL.pale);
-    part(context, 0, -4, 24, 34, HULL.red);
-    part(context, 0, -15, 14, 7, HULL.dark);
-  });
 }
 
 /** They cool the engines. */

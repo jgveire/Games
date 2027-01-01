@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
+import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -124,7 +124,7 @@ test('missiles come on top of the shots for ten seconds', () => {
   world.pickups = [{ x: world.ship.x, y: world.ship.y, kind: 'missiles', time: 0 }];
   world.step(0.01, idle);
   assert.equal(world.missileTime, MISSILE_SECONDS);
-  const events = run(world, 1, firing);
+  const events = run(world, 1.5, firing);
   assert.equal(events.filter(({ type }) => type === 'missile').length, 2);
   assert.ok(events.some(({ type }) => type === 'shot'));
   world.safe = 99;
@@ -179,6 +179,78 @@ test('the time of the missiles stands still while the boss comes in', () => {
   world.missiles = [{ x: world.boss!.x, y: world.boss!.y, angle: 0, speed: 1, time: 0 }];
   world.step(0.01, idle);
   assert.equal(world.boss!.health, health - 5);
+});
+
+/** The mothership without its enemies, with the cannon at this height. */
+function atCannon(y: number, start: Partial<Start> = {}): World {
+  const world = newWorld({ level: 9, ...start });
+  world.distance = y - LANDMARKS.mothership.cannon.y + 1200;
+  world.cannon = undefined;
+  world.time = -999;
+  world.step(0.001, idle);
+  world.safe = 0;
+  return world;
+}
+
+test('the cannon of the mothership slowly turns to the ship and fires two shells after a warning', () => {
+  const world = atCannon(150);
+  Object.assign(world.ship, { x: 60, y: 600 });
+  const { angle } = world.cannon!;
+  world.step(0.5, idle);
+  assert.ok(Math.abs(world.cannon!.angle - angle) <= CANNON.turn * 0.5 + 0.001);
+  const events: GameEvent[] = [];
+  let shells = 0;
+  for (let i = 0; i < 100; i++) {
+    world.safe = 1;
+    events.push(...world.step(0.05, idle));
+    shells = Math.max(shells, world.bullets.filter(({ look }) => look === 'shell').length);
+  }
+  const types = events.map(({ type }) => type);
+  assert.ok(types.indexOf('charge') >= 0 && types.indexOf('charge') < types.indexOf('shell'));
+  assert.equal(types.filter((type) => type === 'shell').length, 1);
+  assert.equal(shells, 2);
+});
+
+test('a shell costs a life, even with a shield', () => {
+  const world = atCannon(150);
+  world.hasShield = true;
+  world.bullets = [{ x: world.ship.x, y: world.ship.y, vx: 0, vy: 0, radius: 9, look: 'shell' }];
+  world.step(0.01, idle);
+  assert.deepEqual([world.lives, world.hasShield], [2, false]);
+});
+
+test('the cannon is hard to destroy, leaves a shield, and is there again the next time', () => {
+  const world = atCannon(150);
+  const hit = (): void => {
+    world.shots = [{ x: world.cannon!.x, y: world.cannon!.y, vx: 0, vy: 0 }];
+    world.step(0.001, idle);
+  };
+  for (let i = 0; i < CANNON.health - 1; i++) hit();
+  assert.ok(!world.cannon!.isWreck);
+  hit();
+  assert.ok(world.cannon!.isWreck);
+  assert.equal(world.score, CANNON.points);
+  assert.equal(world.pickups[0]?.kind, 'shield');
+  // A wreck doesn't stop shots.
+  hit();
+  assert.equal(world.shots.length, 1);
+  // Out of the screen, and then the next one.
+  world.distance += 1150;
+  world.step(0.001, idle);
+  assert.ok(!world.cannon!.isWreck);
+});
+
+test('during the boss the cannon only fires on hard', () => {
+  for (const difficulty of ['medium', 'hard'] as const) {
+    const world = atCannon(150, { difficulty });
+    world.state = 'boss';
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 120; i++) {
+      world.safe = 1;
+      events.push(...world.step(0.05, idle));
+    }
+    assert.equal(events.some(({ type }) => type === 'shell'), difficulty === 'hard', difficulty);
+  }
 });
 
 test('every level ends with its boss, and beating it wins the level', () => {

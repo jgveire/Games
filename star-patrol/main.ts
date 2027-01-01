@@ -34,6 +34,9 @@ const BOOMS = {
 const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   // Soft, because it is heard all the time.
   shot: notes([880], 0, 0.05, 0.12),
+  charge: notes([196, 262, 349], 0.3, 0.32, 0.5),
+  shell: [boom(380, 0.7, 2.6), boom(1500, 0.2, 1)],
+  cannonDown: [0, 0.15, 0.3].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.3, 3.5, 0.4)),
   missile: [boom(1700, 0.3, 0.5)],
   missileHit: [boom(800, 0.3, 1.1)],
   pickup: notes([523, 659, 784], 0.07, 0.15),

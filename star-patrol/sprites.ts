@@ -1193,6 +1193,35 @@ function drawSentry(context: Context, part: number): void {
   vents(context, 3.4, 13, 3, 5, '#ff8ad8', 2);
 }
 
+/** The gun as large as a building, without its barrels. */
+function drawHullGun(context: Context): void {
+  pair(context, [[14, -12], [25, -8], [28, 2], [25, 15], [15, 19]], COAL, 2.2, 1.3);
+  plate(context, [[0, -21], [13, -19], [19, -9], [19, 11], [13, 22], [0, 25]], BONE, 2.6, 1.5);
+  plate(context, [[0, -18], [7, -16.6], [9, -6], [8, 15], [0, 20]], CRIMSON, 2, 1.1);
+  panels(context, [[[10, -12], [14, -5], [14, 9]]], 0.8);
+  vents(context, 13.4, 13, 3.4, 5, '#ff8ad8', 2);
+  // A hatch.
+  armor(context, oval(0, 5, 6), COAL, 1.6, 1.1);
+  armor(context, oval(0, 5, 3.4), CRIMSON, 1, 0.8);
+}
+
+/** One barrel; it jumps back when it fires. */
+function drawBarrel(context: Context): void {
+  plate(context, [[0, -29], [4, -29], [4.6, 22], [0, 22]], '#6b6f8c', 1.8, 1.3);
+  for (const y of [-6, 6]) plate(context, [[0, y], [5.6, y], [5.6, y + 4], [0, y + 4]], COAL, 1, 1);
+  plate(context, [[0, -32], [6.4, -31], [6.8, -20], [0, -20]], CRIMSON, 1.6, 1.3);
+  context.fillStyle = INK;
+  context.fillRect(-3.4, -31.6, 6.8, 2.6);
+}
+
+function drawShell(context: Context): void {
+  armor(context, oval(0, 0, 11), '#8a2fd0', 2.4, 1.8);
+  for (const [size, color] of [[7.4, '#d050ff'], [4.4, '#ffeaff']] as const) {
+    context.fillStyle = color;
+    context.fill(oval(0, 0, size));
+  }
+}
+
 function drawCore(context: Context): void {
   const ring = (size: number, half = 0): Points => Array.from({ length: 12 }, (_, i) => turned([[0, -size]], ((i + half) * Math.PI) / 6)[0]!);
   const around = (points: Points, color: string, depth: number, count: number, half = 0): void => {
@@ -1701,6 +1730,9 @@ const PARTS = {
   queenWing: [224, 76, drawQueenWing],
   queenTail: [50, 30, drawQueenTail],
   spore: [28, 28, drawSpore],
+  hullGun: [62, 54, drawHullGun, true],
+  barrel: [18, 68, drawBarrel, true],
+  shell: [28, 28, drawShell],
   halo: [72, 72, drawHalo],
   coreFrame: [190, 190, drawCoreFrame],
   corePlate: [34, 72, drawCorePlate(false)],
