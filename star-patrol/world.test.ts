@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, riverX } from './levels.ts';
+import { parseResults } from './progress.ts';
+import { DIVE, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, iceAround, startPower } from './world.ts';
+import type { Controls, Enemy, GameEvent, Start } from './world.ts';
+
+const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
+const firing = { ...idle, fire: true };
+
+/** Always the same numbers, so a test can't fail by chance. */
+function numbers(seed = 1): () => number {
+  let state = seed;
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
+}
+
+const newWorld = (start: Partial<Start> = {}): World => new World({ level: 0, difficulty: 'medium', random: numbers(), ...start });
+
+/** An enemy that stays where it is. */
+const enemyAt = (x: number, y: number, more: Partial<Enemy> = {}): Enemy =>
+  ({ kind: 'ground', path: 'ground', time: 0, offset: 0, mirror: false, angle: 0, flash: 0, x, y, health: 1, nextShot: 99, ...more });
+
+function run(world: World, seconds: number, controls: Controls): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let time = 0; time < seconds; time += 0.05) events.push(...world.step(0.05, controls));
+  return events;
+}
+
+/** Goes straight to the boss, which then has the given health left. */
+function atBoss(level: number, health?: number): World {
+  const world = newWorld({ level });
+  world.time = 500;
+  for (let i = 0; i < 600 && world.state !== 'boss'; i++) {
+    world.step(0.05, idle);
+    world.enemies = [];
+    world.bullets = [];
+    world.lives = 3;
+  }
+  assert.equal(world.state, 'boss');
+  if (health) world.boss!.health = health;
+  world.safe = 0;
+  return world;
+}
+
+test('a path goes smoothly through its points', () => {
+  const points = [[0, 0], [1, 2], [3, 1]] as const;
+  assert.deepEqual(along(points, 0), [0, 0]);
+  assert.deepEqual(along(points, 0.5), [1, 2]);
+  assert.deepEqual(along(points, 1), [3, 1]);
+});
+
+test('every flying enemy starts and ends out of sight', () => {
+  for (const [name, { points }] of Object.entries(PATHS)) {
+    for (const end of [points[0], points.at(-1)]) {
+      if (end) assert.ok(end[0] < -0.05 || end[0] > 1.05 || end[1] < -0.05 || end[1] > 1.05, name);
+    }
+  }
+});
+
+test('the ship follows the finger and stays inside', () => {
+  const world = newWorld();
+  const { x, y } = world.ship;
+  world.step(0.05, { ...idle, dragX: 30, dragY: -20 });
+  assert.ok(Math.abs(world.ship.x - x - 30) < 0.01 && Math.abs(world.ship.y - y + 20) < 0.01);
+  world.step(0.05, { ...idle, dragX: 5000, dragY: 5000 });
+  assert.ok(world.ship.x < WIDTH && world.ship.y < world.height);
+});
+
+test('a hit costs a life and a step of firepower, then gives a moment of safety', () => {
+  const world = newWorld({ power: 3 });
+  world.safe = 0;
+  world.bullets = [{ ...world.ship, vx: 0, vy: 0, radius: 5 }];
+  world.step(0.02, idle);
+  assert.equal(world.lives, 2);
+  assert.equal(world.power, 2);
+  world.bullets = [{ ...world.ship, vx: 0, vy: 0, radius: 5 }];
+  world.step(0.02, idle);
+  assert.equal(world.lives, 2);
+});
+
+test('a shield stops one hit', () => {
+  const world = newWorld({ power: 3 });
+  Object.assign(world, { safe: 0, hasShield: true });
+  world.bullets = [{ ...world.ship, vx: 0, vy: 0, radius: 5 }];
+  world.step(0.02, idle);
+  assert.deepEqual([world.lives, world.power, world.hasShield], [3, 3, false]);
+});
+
+test('the last life ends the level', () => {
+  const world = newWorld();
+  Object.assign(world, { safe: 0, lives: 1 });
+  world.bullets = [{ ...world.ship, vx: 0, vy: 0, radius: 5 }];
+  assert.ok(world.step(0.02, idle).some((event) => event.type === 'lost'));
+  assert.deepEqual(world.step(1, firing), []);
+});
+
+test('more firepower means more shots', () => {
+  for (let power = 1; power <= MAX_POWER; power++) {
+    const world = newWorld({ power });
+    world.step(0.01, firing);
+    assert.equal(world.shots.length, power);
+  }
+});
+
+test('a shot enemy leaves its pick-up, and flying over it collects it', () => {
+  const world = newWorld({ power: 1 });
+  world.enemies = [enemyAt(world.ship.x, world.ship.y - 60, { drop: 'power' })];
+  const events = run(world, 1.5, firing);
+  assert.ok(events.some((event) => event.type === 'boom'));
+  assert.equal(world.power, 2);
+  assert.ok(world.score >= 120);
+});
+
+test('every level ends with its boss, and beating it wins the level', () => {
+  LEVELS.forEach((level, index) => {
+    const world = atBoss(index, 1);
+    assert.equal(world.boss?.kind, level.boss);
+    world.ship.x = world.boss!.x;
+    const events = run(world, 3, firing);
+    assert.ok(events.some((event) => event.type === 'won'));
+    assert.equal(world.state, 'won');
+    assert.ok(world.score >= 5000);
+  });
+});
+
+test('a boss gets angry at half its health', () => {
+  const world = atBoss(0);
+  world.boss!.health = world.boss!.maxHealth / 2 + 1;
+  assert.equal(world.boss!.angry, false);
+  world.ship.x = world.boss!.x;
+  run(world, 1.5, firing);
+  assert.equal(world.boss!.angry, true);
+});
+
+test('a tentacle only hurts after its warning, and only where it comes down', () => {
+  const world = atBoss(1);
+  world.ship.y = 700;
+  world.strikes = [{ x: world.ship.x, time: 0 }];
+  world.bullets = [];
+  world.step(STRIKE_WARNING - 0.1, idle);
+  const before = world.lives;
+  assert.equal(before, 3);
+  world.step(0.2, idle);
+  assert.equal(world.lives, 2);
+});
+
+test('the sand worm only hurts where it comes up, and after its warning', () => {
+  const world = atBoss(2);
+  const boss = world.boss!;
+  boss.dive = { time: DIVE.gone - 0.01, x: 0, y: 0 };
+  boss.nextAttack = 99;
+  world.ship.x = 200;
+  world.ship.y = 600;
+  world.step(0.05, idle);
+  assert.deepEqual([boss.x, boss.y], [200, 600]);
+  // Under the sand it can't be hit either.
+  const { health } = boss;
+  run(world, DIVE.rises - DIVE.gone - 0.2, firing);
+  assert.deepEqual([world.lives, boss.health], [3, health]);
+  run(world, 0.5, idle);
+  assert.equal(world.lives, 2);
+  run(world, DIVE.ends - DIVE.rises, idle);
+  assert.equal(boss.dive, undefined);
+  assert.ok(boss.y < 160);
+});
+
+test('the ice around the fortress stops shots until it breaks, and comes back when it gets angry', () => {
+  const world = atBoss(3);
+  const boss = world.boss!;
+  boss.nextAttack = 99;
+  const shootAtIce = (): void => {
+    const [block] = iceAround(boss);
+    world.shots = [{ x: block!.x, y: block!.y, vx: 0, vy: 0 }];
+    world.step(0.001, idle);
+  };
+  const { health } = boss;
+  const strength = boss.ice![0]!;
+  for (let i = 0; i < strength; i++) shootAtIce();
+  assert.deepEqual([boss.ice![0], boss.health], [0, health]);
+  boss.health = boss.maxHealth / 2;
+  world.shots = [{ x: boss.x, y: boss.y, vx: 0, vy: 0 }];
+  world.step(0.001, idle);
+  assert.ok(boss.angry && boss.ice![0]! > 0);
+});
+
+test('a wall of ice always has an opening that is wide enough', () => {
+  const world = atBoss(3);
+  for (let i = 0; i < 20; i++) {
+    world.bullets = [];
+    world.boss!.attack = 0;
+    world.boss!.nextAttack = 0;
+    world.ship.x = 20 + i * 19;
+    world.safe = 9;
+    world.step(0.05, idle);
+    world.step(0.05, idle);
+    const edges = [0, ...world.bullets.filter(({ isIce }) => isIce).map(({ x }) => x), WIDTH];
+    assert.ok(edges.length > 8);
+    assert.ok(Math.max(...edges.slice(1).map((x, j) => x - edges[j]!)) > 100);
+  }
+});
+
+test('tanks stay out of the river and off the buildings, and boats off the islands', () => {
+  for (let y = -2400; y < 1200; y += 10) {
+    const tank = groundX('earth', y);
+    assert.ok(Math.abs(riverX(y) - tank) > 80, `tank in the river at ${y}`);
+    for (const place of Object.values(LANDMARKS.earth)) assert.ok((awayFrom(place, tank, y) - 1) * place.size > 25, `tank on a building at ${y}`);
+    const rover = groundX('desert', y);
+    for (const place of Object.values(LANDMARKS.desert)) assert.ok((awayFrom(place, rover, y) - 1) * place.size > 25, `rover on a building at ${y}`);
+    const snowcat = groundX('arctic', y);
+    for (const place of Object.values(LANDMARKS.arctic)) assert.ok((awayFrom(place, snowcat, y) - 1) * place.size > 25, `snowcat in the water or on a building at ${y}`);
+    // Also at the side of the boat, and where the coast sticks out.
+    for (const side of [-32, 32]) {
+      for (const island of ISLANDS) assert.ok(awayFrom(island, groundX('ocean', y) + side, y) > 1.25, `boat on land at ${y}`);
+    }
+  }
+});
+
+test('a later level starts with more firepower', () => {
+  assert.deepEqual([0, 1, 4, 9].map(startPower), [1, 2, 3, 4]);
+});
+
+test('reads saved results and ignores damaged ones', () => {
+  assert.deepEqual(parseResults('[{"score":1200,"stars":3}]')[0], { score: 1200, stars: 3 });
+  for (const text of [null, '{', 'null', '[null,5]', '[{"score":-1,"stars":"2"}]']) {
+    const results = parseResults(text);
+    assert.equal(results.length, LEVEL_COUNT);
+    assert.deepEqual(results[0], { score: 0, stars: 0 });
+  }
+});

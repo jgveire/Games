@@ -10,6 +10,8 @@ export interface Note {
   length: number;
   /** Compared to the other sounds: 1 unless given. */
   volume?: number;
+  /** A rumble instead of a tone, for explosions; the pitch says how bright it is. */
+  noise?: boolean;
 }
 
 const KEY = 'games.muted';
@@ -17,6 +19,7 @@ const VOLUME = 0.15;
 
 let muted = load(KEY) === 'yes';
 let context: AudioContext | undefined;
+let noiseBuffer: AudioBuffer | undefined;
 
 export const isMuted = (): boolean => muted;
 
@@ -33,20 +36,35 @@ export function unlockSound(): void {
   if (context.state !== 'running') context.resume().catch(() => { /* No sound; the game goes on. */ });
 }
 
+interface Sound { source: AudioScheduledSourceNode; output: AudioNode }
+
+function createNoise(context: AudioContext, pitch: number): Sound {
+  if (!noiseBuffer) {
+    noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const samples = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  const source = new AudioBufferSourceNode(context, { buffer: noiseBuffer, loop: true });
+  return { source, output: source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: pitch })) };
+}
+
+function createTone(context: AudioContext, pitch: number): Sound {
+  const source = new OscillatorNode(context, { type: 'triangle', frequency: pitch });
+  return { source, output: source };
+}
+
 export function play(notes: readonly Note[]): void {
   if (muted || context?.state !== 'running') return;
-  for (const { pitch, at, length, volume = 1 } of notes) {
+  for (const { pitch, at, length, volume = 1, noise } of notes) {
     const start = context.currentTime + at;
-    const oscillator = context.createOscillator();
+    const { source, output } = (noise ? createNoise : createTone)(context, pitch);
     const gain = context.createGain();
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = pitch;
     // Fades in and out, because an abrupt start or stop clicks.
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(VOLUME * volume, start + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start(start);
-    oscillator.stop(start + length);
+    output.connect(gain).connect(context.destination);
+    source.start(start);
+    source.stop(start + length);
   }
 }

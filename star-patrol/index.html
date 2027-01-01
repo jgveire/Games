@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Star Patrol</title>
+  <meta name="theme-color" content="#0b1230">
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/shared/settings.css">
+  <link rel="stylesheet" href="/star-patrol/style.css">
+</head>
+<body>
+  <!-- Its size is set here, because the game can start before the style sheet has arrived. -->
+  <canvas id="field" style="position: fixed; inset: 0; width: min(100%, 62vh); height: 100%; margin: 0 auto" aria-hidden="true"></canvas>
+
+  <header>
+    <a class="round" href="/" aria-label="All games" data-label="back">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <p id="score"></p>
+    <button id="mute" class="round" type="button" aria-label="Mute sound" data-label="mute" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
+        <path class="sound-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
+        <path class="sound-off" d="M16 9.5l5 5M21 9.5l-5 5"/>
+      </svg>
+    </button>
+    <button id="pause" class="round" type="button" aria-label="Pause" data-label="pause">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+    </button>
+    <button id="open-help" class="round" type="button" aria-label="How to play" data-label="help">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 8.6a3.9 3.9 0 1 1 6 3.3c-1.500 1-2.200 1.700-2.200 3.100M12 19v.01"/></svg>
+    </button>
+    <button id="open-settings" class="round" type="button" aria-label="Settings" data-label="settings">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.34 4.79L10.52 2.11A10 10 0 0 1 13.48 2.11L13.66 4.79A7.4 7.4 0 0 1 15.92 5.72L17.95 3.96A10 10 0 0 1 20.04 6.05L18.28 8.08A7.4 7.4 0 0 1 19.21 10.34L21.89 10.52A10 10 0 0 1 21.89 13.48L19.21 13.66A7.4 7.4 0 0 1 18.28 15.92L20.04 17.95A10 10 0 0 1 17.95 20.04L15.92 18.28A7.4 7.4 0 0 1 13.66 19.21L13.48 21.89A10 10 0 0 1 10.52 21.89L10.34 19.21A7.4 7.4 0 0 1 8.08 18.28L6.05 20.04A10 10 0 0 1 3.96 17.95L5.72 15.92A7.4 7.4 0 0 1 4.79 13.66L2.11 13.48A10 10 0 0 1 2.11 10.52L4.79 10.34A7.4 7.4 0 0 1 5.72 8.08L3.96 6.05A10 10 0 0 1 6.05 3.96L8.08 5.72A7.4 7.4 0 0 1 10.34 4.79z"/><circle cx="12" cy="12" r="3.2"/></svg>
+    </button>
+  </header>
+  <div id="boss" hidden><div></div></div>
+  <p id="message" role="status" hidden></p>
+
+  <div id="controls">
+    <div>
+      <div id="power" role="img"></div>
+      <div id="lives" role="img"></div>
+    </div>
+  </div>
+
+  <main id="panel">
+    <h1 id="title"></h1>
+    <div id="content">
+      <p id="stars" role="img"></p>
+      <p id="new-best" hidden></p>
+      <dl id="results">
+        <div><dt data-text="score">Score</dt><dd id="final-score"></dd></div>
+        <div><dt data-text="best">Best</dt><dd id="best"></dd></div>
+      </dl>
+      <div id="levels" role="group" aria-label="Choose a level" data-label="chooseLevel"></div>
+      <p id="more"></p>
+    </div>
+    <div id="buttons">
+      <button id="go" type="button"></button>
+      <button id="all-levels" type="button" data-text="levels"></button>
+      <a id="quit" href="/" data-text="quit">Quit</a>
+    </div>
+  </main>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog">
+      <h2 id="help-title" data-text="help">How to play</h2>
+      <p class="touch" data-text="touchMove"></p>
+      <p class="keys" data-text="keysMove"></p>
+      <p class="keys" data-text="keysPause"></p>
+      <ul>
+        <li data-pickup="power"><span data-text="power"></span></li>
+        <li data-pickup="shield"><span data-text="shield"></span></li>
+      </ul>
+      <button class="done" data-text="understood">Okay, I understand</button>
+    </form>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title" data-text="settings">Settings</h2>
+      <label class="setting">
+        <span data-text="difficulty">Difficulty</span>
+        <select id="difficulty">
+          <option value="easy" data-text="easy">Easy</option>
+          <option value="medium" data-text="medium">Medium</option>
+          <option value="hard" data-text="hard">Hard</option>
+        </select>
+      </label>
+      <button class="done" data-text="done">Done</button>
+    </form>
+  </dialog>
+  <script type="module" src="/star-patrol/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+/* The screen is the playing field: nothing scrolls, and holding a finger selects nothing. */
+:root {
+  --field: min(100vw, 62vh);
+  /* The colors of the ships instead of the purple of the other games. */
+  --background: #0b1230;
+  --gradient-middle: #14235a;
+  --gradient-end: #2b57a8;
+  --surface: #16203f;
+  --surface-active: #2b57d6;
+  --text: #f2f5fc;
+  --text-soft: #b3c0de;
+  --blue: #7fb2ff;
+  --pink: #ff8d6b;
+  --ink: #0d101c;
+  --armor: #e0e6f1;
+  --yellow: #ffc42b;
+  /* Two corners cut off, like an armor plate. */
+  --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+body {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#field { touch-action: none; }
+
+header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(var(--field) - 32px);
+  margin: 0 auto;
+  pointer-events: none;
+}
+
+header > .round {
+  border-radius: 0;
+  background: rgb(13 20 46 / 0.72);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  pointer-events: auto;
+}
+@media (hover: hover) { header > .round:hover { background: rgb(43 87 214 / 0.8); } }
+
+#mute[aria-pressed="true"] .sound-on,
+#mute[aria-pressed="false"] .sound-off { display: none; }
+
+#score {
+  flex: 1;
+  padding-left: 52px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+}
+
+#boss {
+  position: relative;
+  width: calc(var(--field) * 0.72);
+  height: 10px;
+  margin: 10px auto 0;
+  border: 2px solid rgb(8 12 24 / 0.75);
+  border-radius: 5px;
+  background: rgb(8 12 24 / 0.6);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#boss div { height: 100%; background: linear-gradient(#ff9a6b, #e02b4b); transform-origin: left; }
+
+#message {
+  position: fixed;
+  inset: 32% 0 auto;
+  font-size: 2rem;
+  font-weight: 800;
+  text-align: center;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.9);
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+#message.warning { color: #ff6a72; animation: blink 0.7s ease-in-out infinite alternate; }
+@keyframes blink { to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { #message.warning { animation: none; } }
+
+#controls {
+  position: fixed;
+  inset: auto 0 max(16px, env(safe-area-inset-bottom));
+  width: calc(var(--field) - 32px);
+  margin: 0 auto;
+  pointer-events: none;
+}
+
+#power { display: flex; align-items: end; gap: 3px; margin-bottom: 8px; }
+#power i { width: 9px; height: 15px; border-radius: 2px; background: rgb(8 12 24 / 0.6); transform: skewX(-14deg); }
+#power .on { background: #ffb13d; }
+#lives { display: flex; gap: 6px; min-height: 26px; }
+#lives svg { width: 24px; fill: var(--text); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
+
+#panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(88vw, 380px);
+  max-height: calc(100dvh - 140px);
+  height: fit-content;
+  margin: auto;
+  padding: 10px;
+  text-align: center;
+}
+
+/* Only this part scrolls, so the title and the buttons always stay in view. */
+#content { display: grid; gap: 16px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5d86ee transparent; }
+#panel h1,
+#buttons { flex: none; }
+
+/* White armor around a dark screen, like the ships. */
+#panel,
+dialog {
+  border: 16px solid transparent;
+  border-image: url("./frame.svg") 16;
+  border-radius: 0;
+  background: repeating-linear-gradient(rgb(255 255 255 / 0.035) 0 1px, transparent 1px 4px) padding-box, var(--surface) padding-box;
+}
+dialog form { gap: 20px; padding: 10px; }
+
+h1,
+dialog h2 {
+  padding: 7px 20px 9px;
+  background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 5px), #1a3590 calc(100% - 5px));
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  font-size: 1.3rem;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+#new-best { color: var(--yellow); font-weight: 600; }
+#more { color: var(--text-soft); font-size: 0.875rem; }
+
+#stars { font-size: 2.4rem; line-height: 1; letter-spacing: 6px; }
+.star { color: rgb(255 255 255 / 0.2); }
+.star.on { color: #ffc94a; }
+
+#results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+#results div,
+#help li { padding: 8px; background: rgb(6 10 26 / 0.6); clip-path: var(--cut); }
+#results dt { color: var(--text-soft); font-size: 0.875rem; }
+#results dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+
+#levels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#levels button {
+  display: grid;
+  gap: 2px;
+  padding: 4px 4px 10px;
+  border: 0;
+  background: linear-gradient(var(--armor) calc(100% - 5px), #98a4bf calc(100% - 5px));
+  clip-path: var(--cut);
+  color: var(--ink);
+}
+#levels canvas { display: block; width: 100%; aspect-ratio: 4 / 3; margin-bottom: 4px; object-fit: cover; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
+#levels .star { color: rgb(13 16 28 / 0.25); }
+#levels .star.on { color: #d96a00; }
+#levels strong { font-size: 1rem; }
+#levels small { color: #46516d; font-variant-numeric: tabular-nums; }
+#levels button:disabled { background: #7f8aa6; cursor: default; }
+#levels button:disabled small { color: inherit; }
+#levels button:disabled canvas { filter: grayscale(1) brightness(0.45); }
+
+#help p { color: var(--text-soft); text-align: center; }
+#help ul { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
+#help li { display: grid; gap: 2px; justify-items: center; color: var(--text); font-size: 0.8125rem; font-weight: 600; }
+#help canvas { width: 48px; }
+
+/* Shows how to play with what the player is using. */
+body.touch .keys,
+body:not(.touch) .touch { display: none; }
+
+#buttons { display: grid; gap: 10px; }
+#buttons > *,
+.done {
+  min-height: 52px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 6px), #1a3590 calc(100% - 6px));
+  clip-path: var(--cut);
+  color: white;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+#quit { display: grid; place-items: center; text-decoration: none; }
+#buttons #go,
+.done { background: linear-gradient(#ffe08a 3px, var(--yellow) 3px calc(100% - 6px), #c98510 calc(100% - 6px)); color: var(--ink); }
+@media (hover: hover) { #buttons > :hover, .done:hover, #levels button:enabled:hover { filter: brightness(1.1); } }
+
+/* The border keeps the arrow away from the cut corner. */
+dialog select { border-right: 10px solid #2b57d6; border-radius: 0; background: #2b57d6; clip-path: var(--cut); font-weight: 600; }
+
+/* An outline around a cut plate would be cut off too. */
+header > .round:focus-visible,
+#levels button:focus-visible,
+#buttons > :focus-visible,
+dialog :focus-visible { outline: 3px solid white; outline-offset: -5px; }
+#buttons #go:focus-visible,
+#levels button:focus-visible,
+.done:focus-visible { outline-color: var(--ink); }

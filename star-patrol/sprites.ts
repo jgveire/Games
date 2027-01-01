@@ -1,0 +1,877 @@
+// Draws the ships once, in the style of a mecha anime, so that showing them in the game is fast:
+// dark outlines, flat colors with hard edges between light and shadow, panel lines and glowing vents.
+// All sizes are in units of the field. Enemies are drawn with their nose up and then turned around.
+
+import type { BossKind, PickupKind, Theme } from './levels.ts';
+
+export interface Sprite {
+  image: HTMLCanvasElement;
+  /** All white, to light up after a hit. */
+  white: HTMLCanvasElement;
+  /** All black, for the shadow on the ground. */
+  shadow: HTMLCanvasElement;
+  width: number;
+  height: number;
+}
+
+type Context = CanvasRenderingContext2D;
+type Points = readonly (readonly [x: number, y: number])[];
+
+const INK = '#0d101c';
+const WHITE = '#e8edf6';
+const STEEL = '#8b95aa';
+const DARK = '#3a4157';
+const GOLD = '#ffc42b';
+const RED = '#dc2f3c';
+
+/** Where the light comes from: 1 is the top left, -1 the bottom right, for what is turned around afterwards. */
+let sun = 1;
+
+/** Lighter above 0; darker, and a little more purple, below 0. */
+function shade(color: string, amount: number): string {
+  const target = amount > 0 ? [255, 255, 255] : [18, 10, 52];
+  const parts = [1, 3, 5].map((at, i) => {
+    const value = parseInt(color.slice(at, at + 2), 16);
+    return Math.round(value + (target[i]! - value) * Math.abs(amount));
+  });
+  return `rgb(${parts.join()})`;
+}
+
+function createCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(width));
+  canvas.height = Math.max(1, Math.ceil(height));
+  return canvas;
+}
+
+/** The right half from top to bottom, mirrored to the left. */
+const both = (points: Points): Points => [...points, ...points.filter(([x]) => x).map(([x, y]) => [-x, y] as const).reverse()];
+
+const mirror = (points: Points): Points => points.map(([x, y]) => [-x, y] as const);
+
+function shape(points: Points): Path2D {
+  const path = new Path2D();
+  for (const [x, y] of points) path.lineTo(x, y);
+  path.closePath();
+  return path;
+}
+
+function oval(x: number, y: number, width: number, height = width): Path2D {
+  const path = new Path2D();
+  path.ellipse(x, y, width, height, 0, 0, Math.PI * 2);
+  return path;
+}
+
+/** Fills what is inside the path, but outside the same path moved a little: an edge with a hard border. */
+function rim(context: Context, path: Path2D, shift: number, color: string): void {
+  const outside = new Path2D();
+  outside.rect(-300, -300, 600, 600);
+  outside.addPath(path, new DOMMatrix([1, 0, 0, 1, shift * sun, shift * sun]));
+  context.fillStyle = color;
+  context.fill(outside, 'evenodd');
+}
+
+/** An armor plate: one color, a light edge, a shadow edge and an outline. */
+function armor(context: Context, path: Path2D, color: string, depth = 1.6, line = 1.1): void {
+  context.save();
+  context.clip(path);
+  context.fillStyle = color;
+  context.fillRect(-300, -300, 600, 600);
+  rim(context, path, -depth, shade(color, -0.42));
+  rim(context, path, depth * 0.5, shade(color, 0.5));
+  context.restore();
+  context.strokeStyle = INK;
+  context.lineWidth = line;
+  context.lineJoin = 'round';
+  context.stroke(path);
+}
+
+const plate = (context: Context, points: Points, color: string, depth?: number, line?: number): void => armor(context, shape(both(points)), color, depth, line);
+
+/** The same plate on the left and the right. */
+function pair(context: Context, points: Points, color: string, depth?: number, line?: number): void {
+  armor(context, shape(mirror(points)), color, depth, line);
+  armor(context, shape(points), color, depth, line);
+}
+
+/** Paint on a plate, left and right, without an edge. */
+function paint(context: Context, points: Points, color: string): void {
+  context.fillStyle = color;
+  context.fill(shape(mirror(points)));
+  context.fill(shape(points));
+}
+
+/** Panel lines, left and right; each one goes through all its points. */
+function panels(context: Context, lines: readonly Points[], width = 0.55): void {
+  context.lineWidth = width;
+  context.lineJoin = 'miter';
+  context.strokeStyle = 'rgb(10 12 30 / 0.7)';
+  context.beginPath();
+  for (const line of lines) {
+    for (const points of [line, mirror(line)]) points.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
+  }
+  context.stroke();
+}
+
+/** Something that gives light itself. */
+function shine(context: Context, path: Path2D, color: string, size: number): void {
+  context.save();
+  context.shadowColor = color;
+  // A blur is in dots and not in units.
+  context.shadowBlur = size * Math.hypot(context.getTransform().a, context.getTransform().b);
+  context.fillStyle = color;
+  context.fill(path);
+  context.restore();
+}
+
+/** Slots with a hot glow inside, left and right. */
+function vents(context: Context, x: number, y: number, width: number, height: number, color: string, count = 3): void {
+  for (const side of [-1, 1]) {
+    context.fillStyle = INK;
+    context.fillRect(side * x - width / 2 - 0.7, y - 0.7, width + 1.4, height + 1.4);
+    const step = height / count;
+    for (let i = 0; i < count; i++) {
+      context.fillStyle = color;
+      context.fillRect(side * x - width / 2, y + i * step + step * 0.15, width, step * 0.7);
+      context.fillStyle = shade(color, 0.6);
+      context.fillRect(side * x - width / 4, y + i * step + step * 0.3, width / 2, step * 0.35);
+    }
+  }
+}
+
+/** A window with a hard reflection across it. */
+function canopy(context: Context, points: Points, color: string, dark = shade(color, -0.55)): void {
+  const path = shape(both(points));
+  const ys = points.map(([, y]) => y);
+  const top = Math.min(...ys);
+  const height = Math.max(...ys) - top;
+  context.save();
+  context.clip(path);
+  context.fillStyle = dark;
+  context.fillRect(-300, -300, 600, 600);
+  if (sun < 0) {
+    // The reflection stays on the side of the light.
+    context.translate(0, top * 2 + height);
+    context.rotate(Math.PI);
+  }
+  context.fillStyle = color;
+  context.fill(shape([[-30, top - 30], [30, top - 30], [30, top + height * 0.3], [-30, top + height * 0.75]]));
+  context.fillStyle = 'rgb(255 255 255 / 0.9)';
+  context.fill(shape([[-30, top + height * 0.34], [30, top - height * 0.02], [30, top + height * 0.12], [-30, top + height * 0.5]]));
+  context.restore();
+  context.strokeStyle = INK;
+  context.lineWidth = 1;
+  context.stroke(path);
+}
+
+/** A cockpit window of black glass, along the middle. */
+function cockpit(context: Context, top: number, bottom: number, width: number): void {
+  const height = bottom - top;
+  canopy(context, [[0, top], [width * 0.55, top + height * 0.14], [width, top + height * 0.55], [width * 0.6, bottom], [0, bottom]], '#3d4a68', '#07080d');
+}
+
+/** Guns left and right, with a ring at the muzzle. */
+function guns(context: Context, x: number, top: number, bottom: number, width: number, color = STEEL): void {
+  pair(context, [[x - width, top], [x + width, top], [x + width, bottom], [x - width, bottom]], color, width * 0.8, 0.9);
+  pair(context, [[x - width * 1.5, top], [x + width * 1.5, top], [x + width * 1.5, top + width * 2.4], [x - width * 1.5, top + width * 2.4]], DARK, width * 0.6, 0.8);
+}
+
+/** Engines left and right, with a wide nozzle that glows inside. */
+function boosters(context: Context, x: number, top: number, bottom: number, width: number, color: string, heat: string): void {
+  pair(context, [[x - width * 0.7, top], [x + width * 0.7, top], [x + width * 0.75, bottom - width], [x + width, bottom], [x - width, bottom], [x - width * 0.75, bottom - width]], color, width * 0.45);
+  for (const side of [-1, 1]) {
+    context.fillStyle = INK;
+    context.fill(oval(side * x, bottom, width * 0.95, width * 0.42));
+    shine(context, oval(side * x, bottom, width * 0.62, width * 0.24), heat, width * 0.5);
+  }
+}
+
+// ---- The player ----
+
+/** Every step of firepower gives the ship more wings and guns. */
+const drawShip = (power: number) => (context: Context): void => {
+  const blue = '#2b57d6';
+  if (power >= 5) {
+    // Long blades along both sides.
+    pair(context, [[27, -24], [30, -8], [33.5, 12], [33, 34], [28, 24], [25, 8]], blue);
+    paint(context, [[27.4, -18], [29.2, -7], [29.4, 4], [26.6, 4]], GOLD);
+    panels(context, [[[29.5, 6], [30, 24]]]);
+  }
+  if (power >= 3) {
+    pair(context, [[4, 10], [13, 19], [15, 31], [10.5, 29], [4, 21]], RED);
+    panels(context, [[[7, 14], [11, 26]]]);
+  }
+  boosters(context, 8.5, 6, 24, 3.7, DARK, '#7fe3ff');
+  if (power >= 2) guns(context, power >= 3 ? 21 : 16.5, power >= 3 ? -13 : -9, 10, 1.3);
+  if (power >= 3) {
+    pair(context, [[4, -7], [14, -2], [25, 9], [29, 25], [20, 18], [8, 16]], WHITE);
+    pair(context, [[19, 3.4], [25, 9], [29, 25], [22.5, 19.9]], blue);
+    paint(context, [[14, 1], [16.5, 2.6], [18, 15.8], [15.5, 15.6]], RED);
+    panels(context, [[[10, -3.5], [11.5, 7], [9.5, 15]], [[11.5, 7], [14.6, 7.5]]]);
+  } else {
+    pair(context, [[4, -4], [12, 1], [22, 10], [24, 20], [15, 16], [6, 16]], WHITE);
+    pair(context, [[17, 5.5], [22, 10], [24, 20], [18.5, 17.5]], blue);
+    paint(context, [[12.6, 3], [14.8, 4.8], [15.2, 14.8], [13, 14.8]], RED);
+    panels(context, [[[9, 0], [10, 8], [8, 15]]]);
+  }
+  if (power >= 4) {
+    // Cannons on the shoulders.
+    guns(context, 11, -29, -2, 1.7, '#a9b3c6');
+    pair(context, [[8.6, -11], [13.4, -11], [14.6, -3], [13.4, 7], [8.6, 7]], blue);
+    vents(context, 11.4, 0, 2.6, 4, '#ffa22b', 2);
+  }
+  plate(context, [[0, -34], [2, -28], [3.4, -16], [6, -11], [7.6, -1], [6.6, 13], [4, 20], [0, 22]], WHITE);
+  plate(context, [[0, -34], [2, -28], [2.6, -23.5], [0, -21.5]], RED, 1);
+  pair(context, [[3.6, -5], [8.2, -8], [10, 2], [8, 11], [4, 8]], blue, 1.3);
+  vents(context, 6.3, 1.5, 2.6, 4.4, '#ffb52b', 2);
+  canopy(context, [[0, -19], [2.3, -14], [2.6, -6], [0, -3]], '#35d6c8');
+  plate(context, [[0, 5], [2.6, 7], [2, 14], [0, 17]], RED, 0.9);
+};
+
+// ---- Earth ----
+
+function drawFighter(context: Context): void {
+  boosters(context, 5.5, 4, 15, 2.5, DARK, '#ffb04a');
+  pair(context, [[3, -3], [11, 0], [17, -12], [20.5, -1], [19.5, 9], [14, 15], [6, 10]], '#c62334');
+  pair(context, [[17, -12], [20.5, -1], [19.9, 5], [16, 1], [15.2, -7.5]], '#2f3346', 1.2);
+  paint(context, [[11.2, 1], [13.4, -2.4], [15.6, 12], [13.4, 13.6]], WHITE);
+  panels(context, [[[8, -0.5], [9, 11]]]);
+  plate(context, [[0, -19], [2, -14], [5, -7], [6, 3], [4, 12], [0, 15]], '#e04a4a');
+  plate(context, [[0, 3], [3, 5], [2.4, 12], [0, 14]], '#2f3346', 0.9);
+  cockpit(context, -10, -1, 2.6);
+}
+
+function drawGunship(context: Context): void {
+  const violet = '#6d4fb3';
+  pair(context, [[4, -7], [14, -6], [18, 0], [14, 7], [4, 9]], '#3a3560');
+  for (const side of [-1, 1]) {
+    // The ring of a rotor; the blades turn, so they are drawn separately.
+    const ring = new Path2D();
+    ring.arc(side * 20, 0, 12, 0, Math.PI * 2);
+    ring.arc(side * 20, 0, 9, 0, Math.PI * 2, true);
+    context.fillStyle = 'rgb(14 18 24 / 0.8)';
+    context.fill(oval(side * 20, 0, 9.5));
+    context.fillStyle = violet;
+    context.fill(ring);
+    context.save();
+    context.clip(ring);
+    rim(context, oval(side * 20, 0, 12), -1.6, shade(violet, -0.42));
+    rim(context, oval(side * 20, 0, 12), 0.8, shade(violet, 0.5));
+    context.restore();
+    context.strokeStyle = INK;
+    context.lineWidth = 1;
+    context.stroke(oval(side * 20, 0, 12));
+    context.stroke(oval(side * 20, 0, 9));
+  }
+  pair(context, [[26, -11], [31, -6], [31, 6], [26, 11], [28, 0]], '#e0872a', 1);
+  guns(context, 6.4, -24, -6, 1.5);
+  plate(context, [[0, 12], [8, 18], [10, 24], [0, 22]], '#3a3560');
+  plate(context, [[0, -20], [5, -17], [9, -6], [8.6, 7], [5, 16], [0, 21]], violet);
+  pair(context, [[4.6, -5], [10, -8], [11.4, 1], [8.6, 7], [5, 5]], '#a98ae6', 1.2);
+  cockpit(context, -16, -5, 3.4);
+  vents(context, 2.6, 9, 2.4, 5, '#ffa22b');
+  panels(context, [[[0, -5], [4.6, -3]], [[0, 5], [5, 5]]]);
+}
+
+function drawRotor(context: Context): void {
+  // A faint disc for the blur of the blades.
+  context.fillStyle = 'rgb(190 215 225 / 0.16)';
+  context.fill(oval(0, 0, 9));
+  for (let blade = 0; blade < 3; blade++) {
+    context.save();
+    context.rotate((blade * Math.PI * 2) / 3);
+    context.fillStyle = 'rgb(205 220 225 / 0.28)';
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.arc(0, 0, 9, -0.55, 0);
+    context.fill();
+    context.fillStyle = '#e6edf2';
+    context.fillRect(0, -1, 9, 2);
+    context.restore();
+  }
+  armor(context, oval(0, 0, 2.4), '#e0872a', 0.8, 0.8);
+}
+
+function drawBomber(context: Context): void {
+  const navy = '#2c4378';
+  boosters(context, 21, -6, 14, 5, DARK, '#ffb04a');
+  boosters(context, 35, 0, 15, 4.5, DARK, '#ffb04a');
+  pair(context, [[6, -18], [16, -22], [32, -12], [54, 0], [61, 11], [60, 27], [47, 15], [40, 11], [14, 9], [6, 14]], navy, 2);
+  pair(context, [[50, -2.2], [54, 0], [61, 11], [60, 27], [53, 20]], RED);
+  paint(context, [[13, -19], [17, -20.5], [18, -7], [30, 1], [44, 5], [45, 10], [28, 7], [13, -3]], WHITE);
+  panels(context, [[[13, -19], [13, -3], [28, 7], [45, 10]], [[17, -20.5], [18, -7], [30, 1], [44, 5]], [[24, -16], [25, -5]], [[36, -9], [37, 0]], [[45, -4], [47, 13]]]);
+  vents(context, 31.5, -6.5, 5, 5, '#ffb52b');
+  guns(context, 9.5, -29, -12, 1.5);
+  plate(context, [[0, -31], [4, -27], [7, -14], [10, -6], [9.4, 9], [6, 20], [0, 26]], '#4a66a6', 2);
+  plate(context, [[0, 4], [4, 7], [3.4, 18], [0, 22]], DARK, 1.2);
+  cockpit(context, -26, -12, 3.4);
+  panels(context, [[[4, 7], [9.4, 6]], [[3.8, 13], [8.2, 13]]]);
+}
+
+function drawTank(context: Context): void {
+  pair(context, [[8, -20], [14, -20], [16, -16], [16, 16], [14, 20], [8, 20]], '#2c3040', 1.4);
+  context.strokeStyle = '#6a7188';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let y = -16; y < 19; y += 4) for (const side of [-1, 1]) {
+    context.moveTo(side * 11, y);
+    context.lineTo(side * 15, y);
+  }
+  context.stroke();
+  plate(context, [[0, -19], [6, -21], [10.5, -14], [10.5, 14], [7, 19], [0, 18]], '#c79a4b');
+  pair(context, [[6, -21], [12, -19], [14, -10], [10.5, -7], [7, -13]], '#8c3b34', 1.2);
+  panels(context, [[[0, -12], [7, -12]], [[0, 11], [10, 11]]]);
+  vents(context, 5, 12.6, 4.6, 3.8, '#ffa22b', 2);
+}
+
+// ---- Ocean ----
+
+function drawManta(context: Context): void {
+  const teal = '#1aa39a';
+  // A tail of loose links.
+  for (const [y, size] of [[20, 1.2], [17, 1.7], [13.5, 2.3]] as const) plate(context, [[0, y - 2], [size, y - 1], [size, y + 1], [0, y + 2.4]], '#56617c', 0.7, 0.8);
+  pair(context, [[3, -9], [9, -11], [17, -3], [22.5, 7], [20, 12], [14, 7], [9, 10], [3, 9]], teal);
+  pair(context, [[15, -5], [17, -3], [22.5, 7], [20, 12], [17, 6]], '#ff8a2b', 1);
+  paint(context, [[8, -8], [10, -8], [13, 5], [10.6, 7]], '#9ff3e4');
+  panels(context, [[[6, -9], [7, 9]]]);
+  pair(context, [[2, -12], [5, -19], [7, -18], [6.6, -9], [3, -7]], WHITE, 1);
+  plate(context, [[0, -14], [3.4, -11], [5.6, -3], [4.4, 8], [0, 12]], '#3fd0c0');
+  plate(context, [[0, 0], [2.2, 2], [1.8, 8], [0, 10]], '#174b66', 0.8);
+  cockpit(context, -11, -1.5, 2.6);
+}
+
+function drawDiver(context: Context): void {
+  // The claws paddle, so they are drawn separately.
+  boosters(context, 8.5, 8, 20, 3.8, DARK, '#8ff0ff');
+  plate(context, [[0, -18], [7, -16], [13, -9], [15.5, 1], [13, 11], [7, 16], [0, 17]], '#3a6fb0', 2.2);
+  pair(context, [[8, -14.5], [13, -9], [15.5, 1], [14, 7], [10, 1]], '#6aa5dc', 1.2);
+  cockpit(context, -14, -1, 4.2);
+  plate(context, [[0, 1], [5, 3], [4, 11], [0, 13]], '#ff8a2b', 1.2);
+  vents(context, 9, 5.5, 3, 5, '#7ff0ff');
+  panels(context, [[[0, -14], [5.6, -12]], [[2, 7], [0, 7]]]);
+}
+
+/** One arm with a claw, with its hinge in the middle. */
+function drawFin(context: Context): void {
+  armor(context, shape([[-2, -4], [7, -8], [10, -3], [1, 4]]), '#3a6fb0', 1.1);
+  armor(context, shape([[7, -9.5], [13, -14], [19.5, -12.5], [14, -9], [20, -5.5], [14, -4.5], [15.5, 1], [9, -2]]), '#ff8a2b', 1.1);
+  armor(context, oval(1, -1, 2.3), STEEL, 0.8, 0.8);
+}
+
+function drawCatamaran(context: Context): void {
+  const blue = '#2f6fa8';
+  plate(context, [[0, -12], [18, -9], [31, -12], [31, 12], [18, 9], [0, 14]], '#27405f', 2);
+  vents(context, 19, -4, 7, 7, '#7ff0ff');
+  pair(context, [[46, 8], [58, 14], [61.5, 30], [52, 27], [44, 22]], '#ff8a2b');
+  boosters(context, 40, 18, 29, 7, DARK, '#8ff0ff');
+  pair(context, [[40, -33], [46, -24], [51, -6], [50, 14], [46, 23], [34, 23], [30, 14], [29, -6], [34, -24]], blue, 2.4);
+  pair(context, [[40, -33], [46, -24], [47.4, -19], [40, -15], [32.6, -19], [34, -24]], WHITE, 1.4);
+  pair(context, [[40, -10], [45, -6], [44, 12], [40, 16], [36, 12], [35, -6]], '#62a8d6', 1.5);
+  paint(context, [[35.8, -1], [44.6, -1], [44.4, 2.5], [35.6, 2.5]], RED);
+  panels(context, [[[46, -6], [50.5, -4]], [[35, -6], [29.5, -4]], [[44, 12], [47, 20]], [[36, 12], [33, 20]]]);
+  guns(context, 7.5, -25, -6, 1.5);
+  plate(context, [[0, -24], [5, -18], [10, -5], [10, 8], [6, 19], [0, 23]], '#4c93c6', 2);
+  cockpit(context, -19, -3, 3.8);
+  plate(context, [[0, 1], [4, 4], [3, 14], [0, 17]], '#ff8a2b', 1.2);
+}
+
+function drawBoat(context: Context): void {
+  plate(context, [[0, -26], [4, -18], [8, -7], [10, 4], [9, 20], [0, 22]], '#77839c', 1.8);
+  plate(context, [[0, -26], [4, -18], [5.6, -13.6], [0, -11]], RED, 1.1);
+  plate(context, [[0, -8], [5, -5], [6.6, 4], [6, 17], [0, 18]], '#c9d2e0', 1.3);
+  panels(context, [[[0, 10], [6, 10]]]);
+  vents(context, 3, 12, 2.8, 4, '#ffa22b', 2);
+}
+
+function drawTurret(context: Context): void {
+  guns(context, 2.6, -18, -3, 1.2);
+  plate(context, [[0, -7], [5, -6], [7.4, 0], [5, 6], [0, 7]], '#a23d3a', 1.6);
+  // A hatch, a little to the back.
+  armor(context, oval(0, 1.4, 3), '#a23d3a', 0.9, 0.7);
+}
+
+// ---- Desert ----
+
+/** Points turned around the middle, so the light still comes from the right side. */
+const turned = (points: Points, angle: number): Points =>
+  points.map(([x, y]) => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)] as const);
+
+function drawScarab(context: Context): void {
+  const teal = '#149a98';
+  for (const [x, y, endX, endY] of [[9, -5, 17, -11], [11, 3, 19, 2], [10, 11, 17, 16]] as const) {
+    pair(context, [[x, y - 1.4], [endX, endY - 1.1], [endX + 1.6, endY], [endX, endY + 1.3], [x, y + 1.6]], '#3a4157', 0.7, 0.8);
+  }
+  pair(context, [[2.4, -13], [4, -20], [7.6, -19], [6, -15.5], [7, -12]], STEEL, 0.9, 0.9);
+  plate(context, [[0, -6], [8, -5], [12.5, 2], [11, 12], [5, 18], [0, 19]], '#12505f', 1.6);
+  pair(context, [[0.7, -4], [7.6, -4.4], [12.5, 2.6], [11, 12], [5, 18], [0.7, 17]], teal, 1.7);
+  paint(context, [[4, -2], [7, -2.4], [9.6, 3], [8.6, 10], [6.4, 11.6], [7.4, 4]], '#8ff0dd');
+  plate(context, [[0, -15], [5, -13.5], [8.6, -8], [7.6, -3.6], [0, -2.4]], '#0f6f78', 1.3);
+  cockpit(context, -13, -4.4, 2.6);
+}
+
+/** See-through, and always moving. */
+function drawWing(context: Context): void {
+  const path = shape([[0, -1.4], [12, -5], [25, -4.4], [28, 0], [22, 3.6], [8, 3]]);
+  context.fillStyle = 'rgb(225 246 255 / 0.55)';
+  context.fill(path);
+  context.strokeStyle = 'rgb(24 32 62 / 0.75)';
+  context.lineWidth = 0.9;
+  context.stroke(path);
+  context.lineWidth = 0.5;
+  context.stroke(new Path2D('M1 0H27M9-4 13 3M17-4.6 20 3.400'));
+}
+
+function drawDragonfly(context: Context): void {
+  const navy = '#33406e';
+  const orange = '#ee7430';
+  for (const [y, width] of [[25, 2.6], [19.5, 3.2], [14, 3.9]] as const) plate(context, [[0, y - 3.6], [width, y - 2.6], [width, y + 2.4], [0, y + 3.6]], y > 20 ? orange : navy, 1, 0.9);
+  guns(context, 6, -23, -6, 1.3);
+  plate(context, [[0, -21], [5, -18], [8, -9], [7.6, 3], [4, 11], [0, 13]], navy);
+  pair(context, [[5, -9], [11, -8], [13, -1], [10, 6], [5, 5]], orange, 1.4);
+  panels(context, [[[0, 2], [5, 1]], [[8.6, -7], [9, 5]]]);
+  vents(context, 2.4, 4.6, 2.2, 4.4, '#7ff0ff', 2);
+  cockpit(context, -18, -5, 3.8);
+}
+
+function drawScorpion(context: Context): void {
+  const maroon = '#8d2c40';
+  const rust = '#d4593a';
+  boosters(context, 15, 8, 26, 5, DARK, '#ffb04a');
+  // Legs, arms and open claws.
+  for (const [y, end] of [[-4, -2], [6, 10], [15, 22]] as const) {
+    pair(context, [[16, y - 3], [32, end - 5], [46, end + 3], [47, end + 6], [31, end], [16, y + 3]], '#4a3350', 1.2, 1);
+  }
+  pair(context, [[14, -14], [30, -19], [40, -14], [37, -6], [18, -3]], maroon, 1.8);
+  pair(context, [[36, -18], [39, -34], [46, -36], [45.5, -24], [49, -21], [51, -36], [58, -30], [60.5, -16], [54, -5], [42, -3], [35, -9]], rust, 2);
+  panels(context, [[[41, -12], [55, -14]], [[26, -18], [28, -5]]]);
+  plate(context, [[0, -25], [10, -22], [20, -11], [22, 4], [17, 17], [9, 25], [0, 27]], maroon, 2.4);
+  plate(context, [[0, -12], [13, -9], [15, -2], [0, 1]], rust, 1.5);
+  plate(context, [[0, 1], [14, -1], [14, 8], [0, 11]], '#b0443b', 1.5);
+  plate(context, [[0, 11], [12, 8], [9, 18], [0, 21]], '#8d2c40', 1.5);
+  vents(context, 17.4, -1, 3, 8, '#ffa22b');
+  cockpit(context, -22.5, -11, 4.4);
+}
+
+const drawTail = (context: Context): void => armor(context, oval(0, 0, 8, 7), '#a63a42', 1.8, 1.2);
+const drawSting = (context: Context): void => plate(context, [[0, -12], [3, -5], [6, 1], [4.6, 7], [0, 9]], '#4a3350', 1.4, 1.1);
+
+function drawRover(context: Context): void {
+  for (const y of [-15, 0, 15]) pair(context, [[9, y - 5.4], [15, y - 5.4], [16.4, y - 3.6], [16.4, y + 3.6], [15, y + 5.4], [9, y + 5.4]], '#2c3040', 1.2);
+  plate(context, [[0, -23], [6, -21], [10.5, -12], [11, 13], [7.6, 22], [0, 23]], '#54709e', 1.9);
+  plate(context, [[0, -23], [6, -21], [8.6, -15.6], [0, -13]], '#e9eef7', 1.1);
+  panels(context, [[[0, 11], [11, 11]], [[7, -12], [7.4, 11]]]);
+  vents(context, 4.4, 13.4, 3.6, 4.6, '#ffa22b', 2);
+}
+
+// ---- Arctic ----
+
+function drawPenguin(context: Context): void {
+  const orange = '#f0742e';
+  pair(context, [[2, 14], [6, 14], [9, 21], [3.4, 19.6]], orange, 1, 0.9);
+  plate(context, [[0, -14], [5, -12], [9, -3], [9.6, 5], [7, 14], [3, 18], [0, 19]], '#2d3c72', 1.8);
+  paint(context, [[6.4, -5.6], [8, -1.6], [8.2, 5], [6, 11.6], [5.6, 3]], WHITE);
+  boosters(context, 3.6, 3, 15, 2.5, STEEL, '#7fe3ff');
+  plate(context, [[0, -25.5], [2, -20], [0, -17]], orange, 0.9, 0.9);
+  plate(context, [[0, -21], [4, -19.6], [6.4, -14], [5, -8], [0, -6.4]], '#1c2544', 1.3);
+  paint(context, [[4.6, -16], [5.8, -13.6], [4.8, -10], [3.7, -11]], orange);
+  cockpit(context, -18.5, -8.5, 2.5);
+}
+
+const drawFlipper = (context: Context): void => armor(context, shape([[-2, -3.4], [8, -4.4], [16, -1], [19.4, 4], [12, 4.6], [-2, 3.4]]), '#2d3c72', 1.3, 1);
+
+/** The six arms of a snow crystal, which turn around the middle. */
+function drawFlake(context: Context): void {
+  const indigo = '#4a4fc0';
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3;
+    for (const side of [-1, 1]) {
+      armor(context, shape(turned([[side * 1, -14], [side * 8.5, -23.5], [side * 11, -21], [side * 1, -9]], angle)), '#7f8cf0', 0.9, 0.9);
+      armor(context, shape(turned([[side * 1, -24], [side * 5.5, -30], [side * 7.4, -28], [side * 1, -19.5]], angle)), '#7f8cf0', 0.8, 0.9);
+    }
+    armor(context, shape(turned([[-2.4, -4], [2.4, -4], [2.2, -29], [0, -34], [-2.2, -29]], angle)), indigo, 1.2, 1);
+  }
+}
+
+function drawFlakeHull(context: Context): void {
+  const orange = '#e8682f';
+  guns(context, 6, -21, -4, 1.3);
+  plate(context, [[0, -17], [6, -14], [12, -6], [12, 6], [6, 13], [0, 15]], '#333a63', 1.8);
+  plate(context, [[0, -17], [5, -13], [8, -4], [7.4, 6], [0, 10]], orange, 1.6);
+  vents(context, 9.7, -2, 2, 5, '#7ff0ff', 2);
+  panels(context, [[[0, 2], [7.6, 2]], [[4, 9], [5, 13]]]);
+  cockpit(context, -13.5, -1, 3.4);
+}
+
+function drawMammoth(context: Context): void {
+  const fur = '#7b3d3a';
+  const light = '#b25b45';
+  const ivory = '#f4ead6';
+  boosters(context, 17, 18, 40, 5.5, DARK, '#ffb04a');
+  // Feet beside the body.
+  for (const y of [2, 21]) pair(context, [[24, y - 6], [36, y - 5], [41, y], [39, y + 7], [25, y + 6]], '#4b2c3a', 1.6);
+  plate(context, [[0, -12], [18, -14], [29, -4], [32, 12], [26, 28], [12, 35], [0, 36]], fur, 2.6);
+  plate(context, [[0, 2], [15, 1], [20, 11], [0, 16]], light, 1.6);
+  plate(context, [[0, 14], [17, 11], [16, 21], [0, 26]], '#96493f', 1.6);
+  plate(context, [[0, 24], [13, 21], [8, 31], [0, 33]], fur, 1.6);
+  vents(context, 25, 6, 4, 9, '#ffa22b');
+  // Ears, tusks and the head between them.
+  pair(context, [[12, -24], [27, -33], [46, -27], [55, -11], [48, 2], [34, 1], [18, -8]], light, 2.4);
+  paint(context, [[24, -25], [38, -23], [46, -11], [41, -4], [30, -8]], '#7b3d3a');
+  panels(context, [[[46, -27], [42, -17]], [[55, -11], [45, -10]]]);
+  pair(context, [[7, -33], [13, -36], [22, -43], [24, -52], [19, -61], [31, -54], [32, -41], [24, -31], [13, -25]], ivory, 2.2, 1.2);
+  plate(context, [[0, -38], [8, -36], [16, -27], [18, -14], [10, -3], [0, 0]], '#96493f', 2.2);
+  plate(context, [[0, -12], [9, -13], [11, -8], [6, -3], [0, -2]], light, 1.2);
+  cockpit(context, -33, -15, 4.6);
+}
+
+const drawTrunk = (context: Context): void => armor(context, oval(0, 0, 6.4, 5.4), '#b25b45', 1.5, 1.1);
+
+function drawSnowcat(context: Context): void {
+  pair(context, [[7, -19], [15, -19], [17, -16], [17, 17], [15, 20], [7, 20]], '#272c42', 1.4);
+  context.strokeStyle = '#717a98';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let y = -16; y < 19; y += 3.6) for (const side of [-1, 1]) {
+    context.moveTo(side * 11.5, y);
+    context.lineTo(side * 16, y);
+  }
+  context.stroke();
+  // The snow plow.
+  plate(context, [[0, -27], [10, -26], [18, -22], [17, -18.5], [9, -21], [0, -22]], STEEL, 1.3);
+  plate(context, [[0, -21], [7, -20], [10.5, -13], [10.5, 15], [7, 21], [0, 22]], '#e8682f', 1.9);
+  paint(context, [[6.8, -18], [9, -14], [9, 14], [6.8, 18]], WHITE);
+  panels(context, [[[0, -11], [10, -11]], [[0, 12], [10, 12]]]);
+  vents(context, 4, 14, 3.4, 4.4, '#ffa22b', 2);
+}
+
+// ---- Bosses ----
+
+function drawBossBomber(context: Context): void {
+  const coal = '#3c4258';
+  for (const [x, bottom] of [[32, 24], [50, 27], [70, 24]] as const) boosters(context, x, bottom - 28, bottom, 7.5, '#2b3042', '#ffb04a');
+  // The wings, with a blade at the tip.
+  pair(context, [[10, -44], [30, -42], [50, -30], [92, -10], [112, -4], [112, 14], [90, 14], [64, 18], [26, 16], [10, 30]], coal, 3, 1.4);
+  pair(context, [[104, -22], [116, -12], [126, 10], [125, 44], [114, 28], [104, 20], [100, 2]], RED, 2.4, 1.3);
+  pair(context, [[108, -12], [114, -7], [120, 9], [119, 24], [111, 12]], '#ff6a5c', 1.4, 0.9);
+  paint(context, [[76, -17.5], [84, -13.7], [84, 13.8], [76, 15]], GOLD);
+  panels(context, [[[76, -17.5], [76, 15]], [[84, -13.7], [84, 13.8]], [[92, -10], [93, 14]], [[40, -36], [42, -20]], [[58, 8], [60, 18]], [[26, 16], [30, 2], [66, 2], [72, 16]]], 0.8);
+  // Gun towers on big shoulders.
+  for (const barrel of [45, 55]) guns(context, barrel, -50, -18, 2.3, '#98a2b8');
+  pair(context, [[34, -30], [44, -36], [58, -32], [68, -18], [66, -2], [52, 6], [36, 0]], '#596280', 2.6, 1.3);
+  pair(context, [[40, -25], [48, -29], [57, -26], [62, -17], [60, -8], [51, -3], [41, -7]], RED, 2, 1);
+  vents(context, 51, -21, 10, 11, '#ffb52b', 4);
+  pair(context, [[10, -36], [22, -34], [32, -18], [32, 8], [22, 26], [10, 30]], '#596280', 2.6, 1.3);
+  vents(context, 23.5, -6, 8, 15, '#ff7a2b', 5);
+  panels(context, [[[14, -28], [22, -26], [28, -16]], [[14, 18], [26, 14]]], 0.8);
+  // The body, with a head in front.
+  plate(context, [[0, 22], [14, 30], [20, 48], [10, 46], [0, 52]], RED, 2, 1.3);
+  plate(context, [[0, -60], [7, -56], [15, -40], [17, -14], [14, 18], [8, 36], [0, 42]], '#747f9c', 3, 1.4);
+  plate(context, [[0, -16], [9, -10], [10, 6], [5, 18], [0, 22]], '#2b3042', 1.8, 1.1);
+  armor(context, oval(0, 0, 7), '#8a1f38', 1.6, 1.1);
+  shine(context, oval(0, 0, 4.4), '#ff3f5c', 6);
+  context.fillStyle = 'rgb(255 255 255 / 0.9)';
+  context.fill(oval(0, 0, 1.9));
+  plate(context, [[0, -62], [6, -58], [12, -46], [13, -32], [7, -24], [0, -21]], coal, 2.4, 1.3);
+  cockpit(context, -57, -39, 6);
+  panels(context, [[[0, -30], [6, -27]]], 0.7);
+}
+
+function drawKraken(context: Context): void {
+  const red = '#b52a48';
+  // The collar that the arms come from.
+  plate(context, [[0, 30], [34, 26], [52, 36], [48, 54], [26, 64], [0, 68]], '#343a54', 3, 1.4);
+  vents(context, 34, 48, 9, 8, '#7ff0ff', 3);
+  // Long plates over the head, like a helmet.
+  pair(context, [[24, -60], [42, -42], [54, -14], [52, 8], [42, 18], [34, -4]], '#7c1c3c', 2.6, 1.4);
+  panels(context, [[[36, -40], [44, -14], [44, 10]]], 0.8);
+  pair(context, [[10, -72], [26, -62], [40, -38], [44, -10], [38, 12], [24, 20], [14, 4]], red, 3, 1.4);
+  plate(context, [[0, -78], [11, -72], [17, -44], [17, -6], [9, 14], [0, 18]], '#e0506a', 3, 1.4);
+  paint(context, [[24, -50], [28, -46], [34, -22], [29, -18]], WHITE);
+  panels(context, [[[24, -50], [28, -46], [34, -22], [29, -18], [24, -50]], [[0, -52], [15, -50]], [[0, -36], [17, -34]]], 0.8);
+  vents(context, 28, -13, 9, 9, '#ffa22b', 4);
+  armor(context, shape([[0, -32], [8, -24], [8, -12], [0, -4], [-8, -12], [-8, -24]]), '#343a54', 1.8, 1.1);
+  shine(context, shape([[0, -27], [4.6, -21], [4.6, -15], [0, -9], [-4.6, -15], [-4.6, -21]]), '#39e6ff', 6);
+  context.fillStyle = 'rgb(255 255 255 / 0.85)';
+  context.fill(shape([[0, -23], [2, -20], [2, -16], [0, -13], [-2, -16], [-2, -20]]));
+  // The face: angry eyes in a dark mask, below a heavy brow.
+  plate(context, [[0, 14], [20, 16], [42, 12], [44, 28], [32, 42], [14, 44], [8, 54], [0, 56]], '#232840', 2.2, 1.4);
+  for (const points of [[[9, 31], [37, 18], [38, 27], [28, 35], [14, 36]]] as const) {
+    for (const side of [points, mirror(points)]) {
+      shine(context, shape(side), '#ffd028', 7);
+      context.fillStyle = '#fff3b8';
+      context.fill(shape(side.map(([x, y]) => [x * 0.72 + Math.sign(x) * 7, y * 0.5 + 15] as const)));
+    }
+  }
+  panels(context, [[[4, 44], [5, 54]]], 0.9);
+  plate(context, [[0, 10], [14, 12], [42, 5], [43, 13], [20, 21], [7, 29], [0, 31]], '#7c1c3c', 1.8, 1.2);
+}
+
+function drawTentacle(context: Context): void {
+  armor(context, oval(0, 0, 11), '#7c1c3c', 3, 1.5);
+  armor(context, oval(0, 0, 6), '#e0506a', 1.8, 1.1);
+  context.fillStyle = '#ffd9a0';
+  context.fill(oval(0, 0, 1.8));
+}
+
+function drawWormHead(context: Context): void {
+  // Two rows of armor around the mouth.
+  for (let i = 0; i < 10; i++) {
+    const angle = ((i + 0.5) / 10) * Math.PI * 2;
+    armor(context, shape(turned([[-13, -60], [0, -69], [13, -60], [17, -44], [-17, -44]], angle)), i % 2 ? '#5a3c78' : '#4a3168', 2.6, 1.4);
+  }
+  for (let i = 0; i < 10; i++) {
+    armor(context, shape(turned([[-12, -53], [0, -57], [12, -53], [15, -36], [-15, -36]], (i / 10) * Math.PI * 2)), '#7d57a0', 2.4, 1.3);
+  }
+  for (let i = 0; i < 10; i++) {
+    const [x, y] = turned([[0, -48]], (i / 10) * Math.PI * 2)[0]!;
+    armor(context, oval(x, y, 3.2), '#ee7430', 1, 0.9);
+  }
+  armor(context, oval(0, 0, 41), '#c4503f', 3, 1.5);
+  armor(context, oval(0, 0, 35), '#6e1f33', 3, 1.2);
+  context.fillStyle = '#35101f';
+  context.fill(oval(0, 0, 23));
+  context.fillStyle = '#12060f';
+  context.fill(oval(0, 0, 13));
+}
+
+/** A ring of teeth that point to the middle. */
+const drawTeeth = (count: number, outside: number, inside: number) => (context: Context): void => {
+  const half = (outside * Math.PI) / count;
+  for (let i = 0; i < count; i++) {
+    armor(context, shape(turned([[-half * 0.8, -outside], [0, -outside - 2], [half * 0.8, -outside], [0, -inside]], (i / count) * Math.PI * 2)), '#f5e9d0', 1.3, 1);
+  }
+};
+
+function drawSegment(context: Context): void {
+  pair(context, [[36, -12], [52, -19], [60, -8], [54, 2], [40, 8]], '#4a3168', 2, 1.3);
+  plate(context, [[0, -24], [26, -21], [43, -9], [45, 9], [32, 20], [0, 24]], '#5a3c78', 3, 1.4);
+  plate(context, [[0, -24], [19, -21], [25, -4], [19, 12], [0, 17]], '#7d57a0', 2.6, 1.3);
+  vents(context, 34, -5, 7, 9, '#ffa22b');
+  panels(context, [[[0, -6], [24, -5]], [[27, 14], [40, 11]]], 0.8);
+}
+
+/** Sand that is pushed aside. */
+function drawCrater(context: Context): void {
+  for (const [size, color, shift] of [[84, 'rgb(112 70 62 / 0.45)', 5], [80, '#f0cd92', 0], [74, '#cf9a66', 2], [66, '#8d5c4c', 0]] as const) {
+    context.fillStyle = color;
+    const path = new Path2D();
+    for (let i = 0; i < 60; i++) {
+      const angle = (i / 60) * Math.PI * 2;
+      const away = size * (0.94 + 0.03 * Math.sin(angle * 7) + 0.03 * Math.sin(angle * 11 + 1));
+      path.lineTo(Math.cos(angle) * away + shift, Math.sin(angle) * away + shift);
+    }
+    context.fill(path);
+  }
+}
+
+/** A piece of ice with flat sides, lighter towards the sun. */
+function gem(context: Context, points: Points, x: number, y: number, line = 1.2): void {
+  points.forEach(([px, py], i) => {
+    const [nextX, nextY] = points[(i + 1) % points.length]!;
+    const light = -((px + nextX) / 2 - x + (py + nextY) / 2 - y) / Math.hypot(px + nextX - 2 * x, py + nextY - 2 * y);
+    context.fillStyle = light > 0.35 ? '#f2fcff' : light > -0.2 ? '#b9e6fa' : light > -0.55 ? '#74bfe8' : '#4a93cd';
+    context.fill(shape([[x, y], [px, py], [nextX, nextY]]));
+  });
+  context.strokeStyle = INK;
+  context.lineWidth = line;
+  context.lineJoin = 'round';
+  context.stroke(shape(points));
+}
+
+function drawFortress(context: Context): void {
+  const around = (points: Points, color: string, depth: number, half = 0): void => {
+    for (let i = 0; i < 6; i++) armor(context, shape(turned(points, ((i + half) * Math.PI) / 3)), color, depth, 1.3);
+  };
+  // Spires of ice behind the walls.
+  for (let i = 0; i < 6; i++) {
+    gem(context, turned([[-15, -46], [-9, -63], [0, -78], [9, -63], [15, -46]], (i * Math.PI) / 3), ...turned([[0, -58]], (i * Math.PI) / 3)[0]!);
+  }
+  around([[-12, -48], [-10, -64], [10, -64], [12, -48]], '#3a4d80', 2.4, 0.5);
+  const ring = (size: number, half = 0): Points => Array.from({ length: 6 }, (_, i) => turned([[0, -size]], ((i + half) * Math.PI) / 3)[0]!);
+  armor(context, shape(ring(64, 0.5)), '#2c3d6b', 4, 1.6);
+  around([[-25, -47], [-22, -53], [22, -53], [25, -47], [19, -37], [-19, -37]], '#5675b4', 2.4);
+  around([[-8, -51], [8, -51], [6, -41], [-6, -41]], WHITE, 1.4);
+  // Towers on the corners.
+  for (const [x, y] of ring(56, 0.5)) {
+    armor(context, shape(ring(9).map(([dx, dy]) => [dx + x, dy + y] as const)), '#8b95aa', 2, 1.2);
+    armor(context, shape(ring(5).map(([dx, dy]) => [dx + x, dy + y] as const)), '#3f5c9c', 1.2, 0.9);
+  }
+  armor(context, shape(ring(37, 0.5)), WHITE, 3, 1.5);
+  armor(context, shape(ring(30, 0.5)), '#2c3d6b', 2, 1.1);
+  // The castle of ice in the middle.
+  for (let i = 0; i < 6; i++) gem(context, turned([[-8, -12], [-6, -22], [0, -28], [6, -22], [8, -12]], (i * Math.PI) / 3), ...turned([[0, -18]], (i * Math.PI) / 3)[0]!, 0.9);
+  gem(context, ring(17, 0.5), -2, -3, 1.2);
+  vents(context, 33, -5, 4, 10, '#ffa22b');
+}
+
+const drawIceBlock = (isCracked: boolean) => (context: Context): void => {
+  gem(context, [[-29, 8], [-31, -3], [-22, -11], [-6, -14], [9, -13], [24, -10], [31, -2], [28, 9], [13, 6], [-12, 5]], -3, -4, 1.4);
+  if (!isCracked) return;
+  context.strokeStyle = '#1d4a7c';
+  context.lineWidth = 1.5;
+  context.stroke(new Path2D('M-20-11-14-4-19 1-13 6M4-13 1-6 8-1 5 6M24-10 18-4 22 1 18 7'));
+};
+
+/** Falls down in a wall. */
+const drawIcicle = (context: Context): void => gem(context, [[-15, -12], [-5, -19], [9, -17], [17, -6], [13, 9], [2, 20], [-10, 12], [-17, 2]], -3, -4, 1.5);
+
+/** A big gun of the fortress. */
+function drawCannon(context: Context): void {
+  guns(context, 4.5, -27, -3, 2, '#a9b3c6');
+  plate(context, [[0, -11], [8, -9], [12, 0], [8, 10], [0, 12]], '#a23d3a', 2.2, 1.3);
+  armor(context, oval(0, 3, 4.6), '#a23d3a', 1.2, 0.9);
+}
+
+// ---- Pick-ups ----
+
+const PICKUPS: Record<PickupKind, { color: string; sign: string }> = {
+  power: { color: '#f58a1f', sign: 'M-5 1 0-5 5 1M-5 6 0 0 5 6' },
+  shield: { color: '#2f7df0', sign: 'M0-7 6-4V0C6 4 3 6 0 8-3 6-6 4-6 0V-4z' },
+};
+
+const drawPickup = (kind: PickupKind) => (context: Context): void => {
+  const { color, sign } = PICKUPS[kind];
+  const hexagon = (size: number): Path2D => shape([[0, -size], [size * 0.87, -size / 2], [size * 0.87, size / 2], [0, size], [-size * 0.87, size / 2], [-size * 0.87, -size / 2]]);
+  shine(context, hexagon(16), color, 2);
+  armor(context, hexagon(16.5), WHITE, 2, 1.3);
+  armor(context, hexagon(12.5), color, 2, 1.1);
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  for (const [width, ink] of [[4.4, INK], [2.3, 'white']] as const) {
+    context.strokeStyle = ink;
+    context.lineWidth = width;
+    context.stroke(new Path2D(sign));
+  }
+};
+
+// ---- All together ----
+
+export function recolor(image: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  const canvas = createCanvas(image.width, image.height);
+  const context = canvas.getContext('2d')!;
+  context.drawImage(image, 0, 0);
+  context.globalCompositeOperation = 'source-in';
+  context.fillStyle = color;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function create(width: number, height: number, scale: number, draw: (context: Context) => void, turned = false): Sprite {
+  const image = createCanvas(width * scale, height * scale);
+  const context = image.getContext('2d')!;
+  context.setTransform(scale, 0, 0, scale, image.width / 2, image.height / 2);
+  if (turned) context.rotate(Math.PI);
+  sun = turned ? -1 : 1;
+  draw(context);
+  return { image, width, height, white: recolor(image, 'white'), shadow: recolor(image, 'black') };
+}
+
+/** A round glow: white in the middle, then the color, then nothing. */
+function glow(size: number, scale: number, color: string, middle = 0.25): HTMLCanvasElement {
+  const canvas = createCanvas(size * scale, size * scale);
+  const context = canvas.getContext('2d')!;
+  const half = canvas.width / 2;
+  const gradient = context.createRadialGradient(half, half, 0, half, half, half);
+  gradient.addColorStop(0, 'white');
+  gradient.addColorStop(middle, `rgb(${color})`);
+  gradient.addColorStop(1, `rgb(${color} / 0)`);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function bullet(scale: number): HTMLCanvasElement {
+  const canvas = createCanvas(24 * scale, 24 * scale);
+  const context = canvas.getContext('2d')!;
+  context.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+  context.drawImage(glow(24, scale, '255 40 90', 0.3), -12, -12, 24, 24);
+  // A dark edge keeps it visible above every landscape.
+  context.fillStyle = '#5c0024';
+  context.fill(oval(0, 0, 6.2));
+  context.fillStyle = '#ff3d74';
+  context.fill(oval(0, 0, 5.2));
+  context.fillStyle = 'white';
+  context.fill(oval(0, 0, 2.9));
+  return canvas;
+}
+
+const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [number, number, (context: Context) => void]>> = {
+  earth: { light: [46, 46, drawFighter], medium: [66, 52, drawGunship], heavy: [128, 68, drawBomber], ground: [36, 44, drawTank] },
+  ocean: { light: [50, 50, drawManta], medium: [60, 48, drawDiver], heavy: [128, 72, drawCatamaran], ground: [28, 56, drawBoat] },
+  desert: { light: [46, 46, drawScarab], medium: [34, 62, drawDragonfly], heavy: [128, 80, drawScorpion], ground: [38, 50, drawRover] },
+  arctic: { light: [26, 54, drawPenguin], medium: [30, 46, drawFlakeHull], heavy: [116, 128, drawMammoth], ground: [40, 58, drawSnowcat] },
+};
+
+type Draw = (context: Context) => void;
+/** Flies nose down, so it is turned. */
+const BOSS_SPRITES: Record<BossKind, [width: number, height: number, draw: Draw, isTurned?: boolean]> = {
+  bomber: [260, 136, drawBossBomber, true],
+  kraken: [132, 164, drawKraken],
+  worm: [146, 146, drawWormHead],
+  fortress: [168, 168, drawFortress],
+};
+/** What moves on its own, and is only needed in some levels. */
+const PARTS = {
+  rotor: [20, 20, drawRotor],
+  fin: [44, 44, drawFin, true],
+  tentacle: [24, 24, drawTentacle],
+  wing: [60, 14, drawWing],
+  tail: [20, 18, drawTail],
+  sting: [16, 28, drawSting],
+  teeth: [84, 84, drawTeeth(14, 34, 21)],
+  innerTeeth: [56, 56, drawTeeth(9, 22, 12)],
+  segment: [126, 54, drawSegment],
+  crater: [190, 190, drawCrater],
+  flipper: [44, 14, drawFlipper],
+  flake: [74, 74, drawFlake],
+  trunk: [18, 16, drawTrunk],
+  iceBlock: [68, 34, drawIceBlock(false)],
+  crackedIce: [68, 34, drawIceBlock(true)],
+  icicle: [40, 44, drawIcicle],
+  cannon: [28, 60, drawCannon, true],
+} as const satisfies Record<string, readonly [width: number, height: number, draw: Draw, isTurned?: boolean]>;
+
+/** Also for the explanation on the page. */
+export const createPickup = (kind: PickupKind, scale: number): Sprite => create(38, 38, scale, drawPickup(kind));
+
+export type Sprites = ReturnType<typeof createSprites>;
+
+export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
+  const parts = new Map<keyof typeof PARTS, Sprite>();
+  const enemy = (kind: keyof (typeof ENEMIES)[Theme]): Sprite => {
+    const [width, height, draw] = ENEMIES[theme][kind];
+    return create(width, height, scale, draw, true);
+  };
+  return {
+    /** One for each step of firepower. */
+    ships: [1, 2, 3, 4, 5].map((power) => create(72, 76, scale, drawShip(power))),
+    enemies: { light: enemy('light'), medium: enemy('medium'), heavy: enemy('heavy'), ground: enemy('ground') },
+    /** Made when it is needed for the first time. */
+    part: (name: keyof typeof PARTS): Sprite => {
+      let sprite = parts.get(name);
+      if (!sprite) {
+        const [width, height, draw, isTurned = false]: readonly [number, number, Draw, boolean?] = PARTS[name];
+        parts.set(name, (sprite = create(width, height, scale, draw, isTurned)));
+      }
+      return sprite;
+    },
+    turret: create(20, 40, scale, drawTurret, true),
+    boss: create(BOSS_SPRITES[bossKind][0], BOSS_SPRITES[bossKind][1], scale, BOSS_SPRITES[bossKind][2], BOSS_SPRITES[bossKind][3]),
+    pickups: {
+      power: createPickup('power', scale),
+      shield: createPickup('shield', scale),
+    },
+    bullet: bullet(scale),
+    // Darker above the ice, where light blue would not stand out.
+    shot: glow(20, scale, theme === 'arctic' ? '0 60 235' : '20 150 255', 0.45),
+    danger: glow(64, 1, '255 30 70', 0),
+    flame: glow(24, scale, '70 150 255', 0.3),
+    exhaust: glow(24, scale, '255 120 40', 0.3),
+    fire: glow(64, scale, '255 140 40', 0.22),
+    foam: glow(32, 1, '225 245 248', 0.1),
+    dust: glow(64, 1, '214 168 112', 0),
+    snow: glow(64, 1, '240 249 255', 0.1),
+    smoke: glow(64, 1, '52 48 50', 0),
+    flash: glow(64, scale, '255 225 170', 0.35),
+  };
+}

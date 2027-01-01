@@ -45,3 +45,6 @@ header {
 .game .window { stroke: var(--blue); }
 .game .rock { stroke: #c3b3e8; stroke-width: 4; stroke-linejoin: round; }
 .game .ship { stroke: var(--text); stroke-width: 22; stroke-linejoin: round; }
+.game .enemy { stroke: var(--pink); stroke-width: 4; stroke-linejoin: round; }
+.game .shots { stroke: var(--blue); stroke-width: 4; }
+.game .jet { stroke: var(--text); stroke-width: 5; stroke-linejoin: round; }

@@ -1,0 +1,219 @@
+// What happens in each level. Positions along a path are parts of the screen: 0,0 is the top left and 1,1 the bottom right.
+
+export type Kind = 'light' | 'medium' | 'heavy' | 'ground';
+export type PickupKind = 'power' | 'shield';
+export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic';
+export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress';
+export type Point = readonly [x: number, y: number];
+
+export interface Wave {
+  /** Seconds after the start of the level. */
+  at: number;
+  kind: Kind;
+  path: keyof typeof PATHS;
+  count: number;
+  /** Seconds between one enemy and the next. */
+  gap?: number;
+  /** Flies side by side, this far apart, with the middle one in front. */
+  spread?: number;
+  /** From the other side. */
+  mirror?: boolean;
+  /** Left by the last one of the wave. */
+  drop?: PickupKind;
+}
+
+export interface Level { theme: Theme; boss: BossKind; bossHealth: number; waves: readonly Wave[] }
+
+export const LEVEL_COUNT = 6;
+/** The landscape repeats after this many units. */
+export const LANDSCAPE_LENGTH = 1200;
+
+export const PATHS = {
+  down: { seconds: 5.5, points: [[0.5, -0.1], [0.5, 0.3], [0.5, 0.7], [0.5, 1.12]] },
+  snake: { seconds: 7, points: [[0.5, -0.1], [0.2, 0.12], [0.8, 0.32], [0.2, 0.52], [0.8, 0.74], [0.5, 1.12]] },
+  // In from the left, a bend in front of the ship and out again on the same side.
+  hook: { seconds: 5.5, points: [[-0.12, 0.05], [0.3, 0.14], [0.78, 0.3], [0.72, 0.5], [0.35, 0.5], [-0.15, 0.36]] },
+  cross: { seconds: 5, points: [[-0.12, 0.08], [0.25, 0.2], [0.6, 0.3], [1.15, 0.52]] },
+  loop: { seconds: 7, points: [[0.15, -0.1], [0.2, 0.3], [0.5, 0.48], [0.8, 0.3], [0.5, 0.14], [0.2, 0.32], [0.35, 0.65], [0.6, 1.12]] },
+  // From side to side, lower every time.
+  zigzag: { seconds: 7.5, points: [[-0.12, 0.02], [0.85, 0.14], [0.15, 0.3], [0.85, 0.46], [0.15, 0.62], [-0.2, 0.7]] },
+  // Twice around, like a whirlwind.
+  whirl: { seconds: 9, points: [[1.12, 0.08], [0.5, 0.06], [0.14, 0.23], [0.5, 0.4], [0.86, 0.23], [0.5, 0.08], [0.14, 0.26], [0.5, 0.44], [1.15, 0.5]] },
+  // Slides from side to side all the way down, like on ice.
+  slide: { seconds: 7, points: [[0.9, -0.1], [0.78, 0.1], [0.18, 0.2], [0.14, 0.34], [0.82, 0.48], [0.84, 0.64], [0.3, 1.12]] },
+  // Comes in, stays for a while and leaves.
+  hover: { seconds: 11, points: [[0.28, -0.12], [0.28, 0.18], [0.34, 0.22], [0.24, 0.2], [0.32, 0.23], [0.28, 0.2], [0.2, -0.15]] },
+  hoverMiddle: { seconds: 13, points: [[0.5, -0.15], [0.5, 0.16], [0.36, 0.2], [0.64, 0.2], [0.36, 0.22], [0.5, 0.2], [0.5, -0.18]] },
+  // Moves along with the landscape; its place depends on the level.
+  ground: { seconds: 0, points: [] },
+} as const satisfies Record<string, { seconds: number; points: readonly Point[] }>;
+
+/** The middle of the river. */
+export const riverX = (y: number): number => 200 + 105 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 2);
+
+/** Something round in the landscape. */
+export interface Place { readonly x: number; readonly y: number; readonly size: number }
+
+export const ISLANDS = [{ x: 288, y: 190, size: 62 }, { x: 242, y: 520, size: 84 }, { x: 109, y: 800, size: 54 }, { x: 130, y: 1060, size: 76 }] as const satisfies readonly Place[];
+
+/** Shallow water, with corals. */
+export const REEFS = [{ x: 325, y: 805, size: 50 }, { x: 58, y: 330, size: 38 }] as const satisfies readonly Place[];
+
+export const LANDMARKS = {
+  earth: {
+    base: { x: 342, y: 75, size: 48 }, castle: { x: 84, y: 290, size: 50 }, village: { x: 318, y: 905, size: 58 }, farm: { x: 52, y: 1110, size: 30 },
+    pond: { x: 42, y: 735, size: 38 }, millA: { x: 356, y: 452, size: 24 }, millB: { x: 332, y: 545, size: 24 },
+  },
+  ocean: {
+    lighthouse: { x: 306, y: 168, size: 20 }, town: { x: 244, y: 512, size: 36 }, gate: { x: 145, y: 442, size: 22 },
+    temple: { x: 130, y: 1062, size: 34 }, wreck: { x: 325, y: 805, size: 40 },
+  },
+  desert: {
+    pyramids: { x: 98, y: 175, size: 66 }, town: { x: 304, y: 420, size: 54 }, bones: { x: 92, y: 575, size: 44 },
+    oasis: { x: 296, y: 765, size: 56 }, crash: { x: 88, y: 905, size: 44 }, ruins: { x: 302, y: 1070, size: 50 },
+  },
+  arctic: {
+    station: { x: 304, y: 120, size: 52 }, igloos: { x: 84, y: 318, size: 44 }, ship: { x: 342, y: 372, size: 84 }, frozen: { x: 92, y: 540, size: 40 },
+    crystals: { x: 312, y: 628, size: 44 }, whales: { x: 52, y: 775, size: 82 }, palace: { x: 298, y: 905, size: 54 }, peaks: { x: 92, y: 1060, size: 62 },
+  },
+} as const satisfies Record<Theme, Record<string, Place>>;
+
+/** How far a place is from the middle of something: 1 is about the edge. */
+export function awayFrom(place: Place, x: number, y: number): number {
+  const away = Math.abs((((y - place.y) % LANDSCAPE_LENGTH) + LANDSCAPE_LENGTH) % LANDSCAPE_LENGTH);
+  return Math.hypot(x - place.x, Math.min(away, LANDSCAPE_LENGTH - away) * 0.85) / place.size;
+}
+
+/** How far the river reaches from its middle, with all its bends. */
+const RIVER_REACH = 46;
+
+/** Where a tank stays out of the river and off the buildings, or a boat off the islands. */
+export function groundX(theme: Theme, y: number): number {
+  const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
+  const space = (x: number): number =>
+    Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : Infinity, ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
+  return [60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].reduce((best, x) => (space(x) > space(best) ? x : best));
+}
+
+const EARTH: Level = {
+  theme: 'earth',
+  boss: 'bomber',
+  bossHealth: 440,
+  waves: [
+    { at: 2, kind: 'light', path: 'down', count: 3, spread: 70 },
+    { at: 6, kind: 'light', path: 'cross', count: 5, gap: 0.45, drop: 'shield' },
+    { at: 10, kind: 'light', path: 'cross', count: 5, gap: 0.45, mirror: true, drop: 'power' },
+    { at: 14, kind: 'ground', path: 'ground', count: 2, gap: 2 },
+    { at: 16, kind: 'light', path: 'snake', count: 6, gap: 0.5 },
+    { at: 22, kind: 'medium', path: 'hover', count: 1 },
+    { at: 23, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 28, kind: 'light', path: 'down', count: 5, spread: 62 },
+    { at: 32, kind: 'light', path: 'hook', count: 6, gap: 0.4, drop: 'power' },
+    { at: 36, kind: 'ground', path: 'ground', count: 3, gap: 2.2 },
+    { at: 38, kind: 'light', path: 'hook', count: 6, gap: 0.4, mirror: true },
+    { at: 43, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 48, kind: 'light', path: 'cross', count: 5, gap: 0.4 },
+    { at: 53, kind: 'light', path: 'loop', count: 7, gap: 0.42 },
+    { at: 58, kind: 'light', path: 'loop', count: 7, gap: 0.42, mirror: true, drop: 'power' },
+    { at: 62, kind: 'ground', path: 'ground', count: 3, gap: 1.8 },
+    { at: 64, kind: 'medium', path: 'down', count: 3, spread: 100 },
+    { at: 69, kind: 'light', path: 'snake', count: 8, gap: 0.4 },
+    { at: 74, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 77, kind: 'medium', path: 'hover', count: 1 },
+    { at: 78, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 84, kind: 'light', path: 'down', count: 5, spread: 70, drop: 'power' },
+  ],
+};
+
+const OCEAN: Level = {
+  theme: 'ocean',
+  boss: 'kraken',
+  bossHealth: 400,
+  waves: [
+    { at: 2, kind: 'light', path: 'hook', count: 5, gap: 0.4 },
+    { at: 5, kind: 'light', path: 'hook', count: 5, gap: 0.4, mirror: true },
+    { at: 9, kind: 'ground', path: 'ground', count: 3, gap: 1.8, drop: 'power' },
+    { at: 12, kind: 'light', path: 'down', count: 5, spread: 66 },
+    { at: 16, kind: 'medium', path: 'hover', count: 1 },
+    { at: 16.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 21, kind: 'light', path: 'loop', count: 8, gap: 0.36 },
+    { at: 26, kind: 'light', path: 'snake', count: 8, gap: 0.38, drop: 'power' },
+    { at: 30, kind: 'ground', path: 'ground', count: 4, gap: 1.6 },
+    { at: 33, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 38, kind: 'light', path: 'cross', count: 6, gap: 0.36 },
+    { at: 39, kind: 'light', path: 'cross', count: 6, gap: 0.36, mirror: true },
+    { at: 45, kind: 'medium', path: 'down', count: 3, spread: 110, drop: 'power' },
+    { at: 50, kind: 'light', path: 'hook', count: 7, gap: 0.34 },
+    { at: 53, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 56, kind: 'light', path: 'loop', count: 8, gap: 0.34, mirror: true },
+    { at: 61, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 64, kind: 'light', path: 'snake', count: 8, gap: 0.36, mirror: true },
+    { at: 70, kind: 'medium', path: 'snake', count: 4, gap: 0.9, drop: 'power' },
+    { at: 75, kind: 'light', path: 'down', count: 5, spread: 72 },
+    { at: 78, kind: 'light', path: 'down', count: 5, spread: 72 },
+    { at: 82, kind: 'medium', path: 'hover', count: 1 },
+    { at: 82.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+  ],
+};
+
+const DESERT: Level = {
+  theme: 'desert',
+  boss: 'worm',
+  bossHealth: 215,
+  waves: [
+    { at: 2, kind: 'light', path: 'zigzag', count: 6, gap: 0.42 },
+    { at: 7, kind: 'light', path: 'zigzag', count: 6, gap: 0.42, mirror: true, drop: 'power' },
+    { at: 12, kind: 'ground', path: 'ground', count: 3, gap: 1.8 },
+    { at: 13, kind: 'medium', path: 'hover', count: 1 },
+    { at: 13.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 19, kind: 'light', path: 'whirl', count: 9, gap: 0.38 },
+    { at: 26, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 31, kind: 'light', path: 'down', count: 5, spread: 68 },
+    { at: 35, kind: 'ground', path: 'ground', count: 4, gap: 1.6 },
+    { at: 36, kind: 'light', path: 'hook', count: 6, gap: 0.36 },
+    { at: 39, kind: 'light', path: 'hook', count: 6, gap: 0.36, mirror: true },
+    { at: 44, kind: 'medium', path: 'down', count: 3, spread: 105, drop: 'shield' },
+    { at: 49, kind: 'light', path: 'whirl', count: 10, gap: 0.34, mirror: true },
+    { at: 56, kind: 'medium', path: 'snake', count: 4, gap: 0.9, drop: 'power' },
+    { at: 61, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 63, kind: 'heavy', path: 'hoverMiddle', count: 1 },
+    { at: 64, kind: 'light', path: 'cross', count: 6, gap: 0.36 },
+    { at: 70, kind: 'light', path: 'zigzag', count: 8, gap: 0.34, drop: 'shield' },
+    { at: 75, kind: 'medium', path: 'hover', count: 1 },
+    { at: 75.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 81, kind: 'light', path: 'down', count: 5, spread: 70 },
+    { at: 84, kind: 'light', path: 'down', count: 5, spread: 70, drop: 'power' },
+  ],
+};
+
+const ARCTIC: Level = {
+  theme: 'arctic',
+  boss: 'fortress',
+  bossHealth: 300,
+  waves: [
+    { at: 2, kind: 'light', path: 'slide', count: 6, gap: 0.42 },
+    { at: 6.5, kind: 'light', path: 'slide', count: 6, gap: 0.42, mirror: true, drop: 'power' },
+    { at: 11, kind: 'medium', path: 'down', count: 2, spread: 190 },
+    { at: 14, kind: 'ground', path: 'ground', count: 4, gap: 1.6 },
+    { at: 16, kind: 'light', path: 'loop', count: 8, gap: 0.36, drop: 'shield' },
+    { at: 22, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 28, kind: 'light', path: 'cross', count: 6, gap: 0.34 },
+    { at: 30, kind: 'light', path: 'cross', count: 6, gap: 0.34, mirror: true },
+    { at: 35, kind: 'medium', path: 'snake', count: 4, gap: 1, drop: 'shield' },
+    { at: 41, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 42, kind: 'light', path: 'down', count: 5, spread: 70 },
+    { at: 45, kind: 'light', path: 'slide', count: 9, gap: 0.34, drop: 'power' },
+    { at: 51, kind: 'medium', path: 'hover', count: 1 },
+    { at: 51.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 53, kind: 'light', path: 'whirl', count: 9, gap: 0.36 },
+    { at: 61, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 63, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 67, kind: 'light', path: 'hook', count: 7, gap: 0.34, mirror: true },
+    { at: 72, kind: 'medium', path: 'down', count: 3, spread: 110, drop: 'power' },
+    { at: 77, kind: 'light', path: 'slide', count: 8, gap: 0.34, mirror: true },
+    { at: 82, kind: 'light', path: 'zigzag', count: 8, gap: 0.34, drop: 'shield' },
+  ],
+};
+
+/** The levels that can be played so far, in order. */
+export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC];

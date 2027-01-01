@@ -1,0 +1,601 @@
+// The rules of the game. Knows nothing about the page, so it can be tested on its own.
+// The field is always 400 units wide; y points down and the height depends on the screen.
+
+import { LANDSCAPE_LENGTH, LEVELS, PATHS, groundX } from './levels.ts';
+import type { BossKind, Kind, Level, PickupKind, Point, Wave } from './levels.ts';
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+interface Place { x: number; y: number }
+export interface Enemy extends Place {
+  kind: Kind;
+  path: Wave['path'];
+  /** Seconds since it came in. */
+  time: number;
+  offset: number;
+  mirror: boolean;
+  /** Where its nose points: 0 is down. */
+  angle: number;
+  health: number;
+  nextShot: number;
+  drop?: PickupKind | undefined;
+  /** Seconds left of lighting up after a hit. */
+  flash: number;
+}
+export interface Shot extends Place { vx: number; vy: number }
+export interface Bullet extends Shot {
+  radius: number;
+  /** A block of ice instead of a shot. */
+  isIce?: boolean;
+}
+export interface Pickup extends Place { kind: PickupKind; time: number }
+/** A tentacle that comes down over the whole height, after a warning. */
+export interface Strike { x: number; time: number }
+export interface Boss extends Place {
+  kind: BossKind;
+  time: number;
+  health: number;
+  maxHealth: number;
+  angry: boolean;
+  nextAttack: number;
+  attack: number;
+  flash: number;
+  /** How strong each block of ice around the fortress still is; they turn around it and stop shots. */
+  ice?: number[];
+  /** Under the sand, on its way to the place where the ship was. */
+  dive?: { time: number; x: number; y: number } | undefined;
+}
+
+export interface Controls {
+  /** How far the finger moved since the last step. */
+  dragX: number;
+  dragY: number;
+  /** The arrow keys: -1, 0 or 1. */
+  moveX: number;
+  moveY: number;
+  fire: boolean;
+}
+
+/** What happened, for the sounds and effects. */
+export type GameEvent =
+  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' }
+  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown'; x: number; y: number }
+  | { type: 'boom'; x: number; y: number; kind: Kind }
+  | { type: 'pickup'; x: number; y: number; kind: PickupKind };
+
+export const WIDTH = 400;
+export const SCROLL_SPEED = 62;
+export const MAX_POWER = 5;
+export const START_LIVES = 3;
+export const STRIKE_WARNING = 1.1;
+export const STRIKE_SECONDS = 0.5;
+const STRIKE_HALF_WIDTH = 22;
+/** The steps of a dive, in seconds after its start: gone, up again at the ship, down again, back at the top. */
+export const DIVE = { gone: 0.6, rises: 1.9, leaves: 3, back: 3.7, ends: 4.2 };
+export const DIVE_SIZE = 58;
+const ICE_BLOCKS = 8;
+const ICE_HEALTH = 7;
+const ICE_SIZE = 27;
+/** A wall of ice has this many blocks side by side, with an opening in it. */
+const WALL_BLOCKS = 11;
+const WALL_OPENING = 120;
+/** Much smaller than the ship looks, so a near miss is a miss. */
+export const SHIP_RADIUS = 8;
+
+const ENEMIES: Record<Kind, { health: number; width: number; height: number; points: number; reload: number }> = {
+  light: { health: 2, width: 17, height: 17, points: 50, reload: 2.6 },
+  medium: { health: 12, width: 26, height: 22, points: 150, reload: 1.5 },
+  heavy: { health: 55, width: 58, height: 30, points: 500, reload: 1.35 },
+  ground: { health: 7, width: 18, height: 20, points: 120, reload: 1.9 },
+};
+export const BOSSES: Record<BossKind, { width: number; height: number; y: number; points: number }> = {
+  bomber: { width: 120, height: 42, y: 130, points: 5000 },
+  kraken: { width: 62, height: 66, y: 135, points: 6000 },
+  worm: { width: 54, height: 52, y: 140, points: 7000 },
+  fortress: { width: 62, height: 58, y: 155, points: 8000 },
+};
+const DIFFICULTIES: Record<Difficulty, { speed: number; reload: number; health: number }> = {
+  easy: { speed: 0.75, reload: 1.6, health: 0.8 },
+  medium: { speed: 1, reload: 1, health: 1 },
+  hard: { speed: 1.22, reload: 0.72, health: 1.25 },
+};
+/** Where the shots of each firepower step start and how far they fan out. */
+const GUNS: readonly (readonly [offset: number, turn: number][])[] = [
+  [[0, 0]],
+  [[-7, 0], [7, 0]],
+  [[0, 0], [-10, -0.07], [10, 0.07]],
+  [[-6, 0], [6, 0], [-14, -0.12], [14, 0.12]],
+  [[0, 0], [-9, -0.05], [9, 0.05], [-16, -0.19], [16, 0.19]],
+];
+const SHOT_INTERVAL = 0.15;
+const SHOT_SPEED = 620;
+const BULLET_SPEED = 180;
+const KEY_SPEED = 270;
+const SAFE_SECONDS = 2.5;
+const WARNING_SECONDS = 3;
+const BOSS_ENTERS = 3;
+const ATTACKS = {
+  bomber: { calm: ['fan', 'burst', 'rain', 'burst'], angry: ['spiral', 'fan', 'burst', 'rain', 'fan'] },
+  kraken: { calm: ['strike', 'ring', 'burst'], angry: ['strike', 'spiral', 'strike', 'ring', 'burst'] },
+  worm: { calm: ['fan', 'dive', 'rain', 'burst'], angry: ['dive', 'spiral', 'rain', 'dive', 'fan'] },
+  fortress: { calm: ['wall', 'burst', 'fan'], angry: ['wall', 'burst', 'spiral', 'wall', 'ring'] },
+} as const;
+type Attack = (typeof ATTACKS)[BossKind]['calm' | 'angry'][number];
+
+/** A smooth line through all points; part goes from 0 to 1. */
+export function along(points: readonly Point[], part: number): Point {
+  const position = Math.max(0, Math.min(1, part)) * (points.length - 1);
+  const index = Math.min(Math.floor(position), points.length - 2);
+  const t = position - index;
+  const at = (i: number): Point => points[Math.max(0, Math.min(points.length - 1, i))]!;
+  const [a, b, c, d] = [at(index - 1), at(index), at(index + 1), at(index + 2)];
+  const smooth = (axis: 0 | 1): number =>
+    0.5 * (2 * b[axis] + (c[axis] - a[axis]) * t + (2 * a[axis] - 5 * b[axis] + 4 * c[axis] - d[axis]) * t * t
+      + (3 * b[axis] - a[axis] - 3 * c[axis] + d[axis]) * t * t * t);
+  return [smooth(0), smooth(1)];
+}
+
+/** The firepower for somebody who starts at this level instead of playing on. */
+export const startPower = (level: number): number => Math.min(4, 1 + Math.ceil(level / 3));
+
+/** How far the boss is above the ground, from 0 to 1. */
+export function bossUp({ dive }: Boss): number {
+  if (!dive) return 1;
+  const { time } = dive;
+  const part = time < DIVE.gone ? 1 - time / DIVE.gone : time < DIVE.rises ? 0 : time < DIVE.leaves ? (time - DIVE.rises) / 0.2
+    : time < DIVE.back ? 1 - (time - DIVE.leaves) / 0.5 : (time - DIVE.back) / (DIVE.ends - DIVE.back);
+  return Math.max(0, Math.min(1, part));
+}
+/** Where the blocks of ice around the boss are. */
+export const iceAround = ({ x, y, time, ice = [] }: Boss): { x: number; y: number; angle: number; health: number }[] =>
+  ice.map((health, i) => {
+    const angle = time * 0.55 + (i / ICE_BLOCKS) * Math.PI * 2;
+    return { x: x + Math.cos(angle) * 94, y: y + Math.sin(angle) * 94, angle, health };
+  });
+/** Below this it can't hit anything, or be hit. */
+const OUT_OF_REACH = 0.6;
+
+export interface Start { level: number; difficulty: Difficulty; power?: number; random?: () => number }
+
+export class World {
+  height = 800;
+  readonly level: number;
+  readonly plan: Level;
+  ship = { x: WIDTH / 2, y: 660, tilt: 0 };
+  enemies: Enemy[] = [];
+  shots: Shot[] = [];
+  bullets: Bullet[] = [];
+  pickups: Pickup[] = [];
+  strikes: Strike[] = [];
+  boss: Boss | undefined;
+  state: 'flying' | 'warning' | 'boss' | 'won' | 'lost' = 'flying';
+  time = 0;
+  /** How far the landscape has moved. */
+  distance = 0;
+  score = 0;
+  lives = START_LIVES;
+  power: number;
+  hasShield = false;
+  safe = 1.5;
+
+  private readonly settings: (typeof DIFFICULTIES)[Difficulty];
+  private readonly random: () => number;
+  private readonly arrivals: { at: number; enemy: Enemy }[];
+  /** Shots of the boss that are still to come. */
+  private planned: { at: number; fire: () => void }[] = [];
+  private events: GameEvent[] = [];
+  private reload = 0;
+  private stateTime = 0;
+
+  constructor({ level, difficulty, power = startPower(level), random = Math.random }: Start) {
+    this.level = level;
+    this.plan = LEVELS[level]!;
+    this.settings = DIFFICULTIES[difficulty];
+    this.power = power;
+    this.random = random;
+    this.arrivals = this.plan.waves.flatMap((wave) => this.expand(wave)).sort((a, b) => a.at - b.at);
+  }
+
+  /** One for finishing, one more for losing at most one life, and the third for losing none. */
+  get stars(): number {
+    return Math.max(1, this.lives);
+  }
+
+  resize(width: number, height: number): void {
+    const before = this.height;
+    this.height = (WIDTH * height) / width;
+    this.ship.y += this.height - before;
+    this.keepShipInside();
+  }
+
+  /** Moves the game on and returns what happened. */
+  step(seconds: number, controls: Controls): GameEvent[] {
+    this.events = [];
+    const steps = Math.max(1, Math.ceil(seconds * 60));
+    const part = { ...controls, dragX: controls.dragX / steps, dragY: controls.dragY / steps };
+    for (let i = 0; i < steps && this.state !== 'lost'; i++) this.smallStep(seconds / steps, part);
+    return this.events;
+  }
+
+  private smallStep(dt: number, controls: Controls): void {
+    this.time += dt;
+    this.stateTime += dt;
+    this.distance += SCROLL_SPEED * dt;
+    this.safe = Math.max(0, this.safe - dt);
+    this.moveShip(dt, controls);
+    this.reload = Math.max(0, this.reload - dt);
+    if (controls.fire && !this.reload && this.state !== 'won') this.fire();
+
+    while (this.arrivals[0] && this.arrivals[0].at <= this.time) this.arrive(this.arrivals.shift()!.enemy);
+    for (const enemy of this.enemies) this.moveEnemy(enemy, dt);
+    this.enemies = this.enemies.filter((enemy) => !this.isGone(enemy));
+    this.moveOn(dt);
+    this.movePickups(dt);
+
+    for (const thing of [...this.shots, ...this.bullets]) {
+      thing.x += thing.vx * dt;
+      thing.y += thing.vy * dt;
+    }
+    this.bullets = this.bullets.filter(({ x, y }) => x > -20 && x < WIDTH + 20 && y > -40 && y < this.height + 20);
+    this.shots = this.shots.filter((shot) => shot.y > -20 && !this.hitSomething(shot));
+    this.checkShip();
+  }
+
+  // ---- The ship ----
+
+  private moveShip(dt: number, { dragX, dragY, moveX, moveY }: Controls): void {
+    const { ship } = this;
+    if (this.state === 'won') {
+      // Flies off to the next level.
+      if (this.stateTime > 1.4) ship.y -= (this.stateTime - 1.4) * 700 * dt;
+      ship.tilt *= 0.9;
+      return;
+    }
+    const slower = moveX && moveY ? Math.SQRT1_2 : 1;
+    const x = dragX + moveX * slower * KEY_SPEED * dt;
+    ship.x += x;
+    ship.y += dragY + moveY * slower * KEY_SPEED * dt;
+    this.keepShipInside();
+    // Leans into the turn, and back again.
+    ship.tilt += (Math.max(-1, Math.min(1, x / dt / 260)) - ship.tilt) * Math.min(1, dt * 10);
+  }
+
+  private keepShipInside(): void {
+    this.ship.x = Math.max(20, Math.min(WIDTH - 20, this.ship.x));
+    this.ship.y = Math.max(90, Math.min(this.height - 40, this.ship.y));
+  }
+
+  private fire(): void {
+    this.reload = SHOT_INTERVAL;
+    for (const [offset, turn] of GUNS[this.power - 1]!) {
+      this.shots.push({
+        x: this.ship.x + offset, y: this.ship.y - 22 + Math.abs(offset) * 0.6,
+        vx: Math.sin(turn) * SHOT_SPEED, vy: -Math.cos(turn) * SHOT_SPEED,
+      });
+    }
+    this.events.push({ type: 'shot' });
+  }
+
+  private checkShip(): void {
+    if (this.safe || this.state === 'won') return;
+    const { x, y } = this.ship;
+    const bullet = this.bullets.find((other) => Math.hypot(other.x - x, other.y - y) < other.radius + SHIP_RADIUS);
+    // Ground enemies are far below.
+    const enemy = this.enemies.find((other) => other.kind !== 'ground' && this.touches(other, ENEMIES[other.kind], SHIP_RADIUS, 0.8));
+    const boss = this.boss && bossUp(this.boss) > OUT_OF_REACH && this.touches(this.boss, BOSSES[this.boss.kind], SHIP_RADIUS, 0.8);
+    const ice = this.boss && iceAround(this.boss).some((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < ICE_SIZE * 0.8 + SHIP_RADIUS);
+    const strike = this.strikes.some((other) => other.time > STRIKE_WARNING && Math.abs(other.x - x) < STRIKE_HALF_WIDTH + SHIP_RADIUS / 2);
+    if (!bullet && !enemy && !boss && !ice && !strike) return;
+    if (enemy) this.damage(enemy, 10);
+    // A fair chance to recover.
+    this.bullets = [];
+    if (this.hasShield) {
+      this.hasShield = false;
+      this.safe = 1.2;
+      this.events.push({ type: 'shieldLost', x, y });
+      return;
+    }
+    this.lives--;
+    this.power = Math.max(1, this.power - 1);
+    this.safe = SAFE_SECONDS;
+    this.events.push({ type: 'hurt', x, y });
+    if (!this.lives) {
+      this.state = 'lost';
+      this.events.push({ type: 'lost' });
+    }
+  }
+
+  /** Whether the ship touches an oval, a bit smaller than it looks. */
+  private touches(other: Place, { width, height }: { width: number; height: number }, margin: number, size: number): boolean {
+    return ((other.x - this.ship.x) / (width * size + margin)) ** 2 + ((other.y - this.ship.y) / (height * size + margin)) ** 2 < 1;
+  }
+
+  // ---- Enemies ----
+
+  private expand(wave: Wave): { at: number; enemy: Enemy }[] {
+    const middle = (wave.count - 1) / 2;
+    return Array.from({ length: wave.count }, (_, index) => {
+      const delay = wave.spread ? Math.abs(index - middle) * 0.28 : index * (wave.gap ?? 0);
+      return {
+        at: wave.at + delay,
+        enemy: {
+          kind: wave.kind, path: wave.path, time: 0, mirror: wave.mirror ?? false,
+          offset: wave.spread ? (index - middle) * wave.spread : 0,
+          x: 0, y: -60, angle: 0, flash: 0,
+          health: ENEMIES[wave.kind].health * this.settings.health,
+          nextShot: ENEMIES[wave.kind].reload * this.settings.reload * (0.4 + this.random() * 0.6),
+          drop: index === wave.count - 1 ? wave.drop : undefined,
+        },
+      };
+    });
+  }
+
+  private arrive(enemy: Enemy): void {
+    if (enemy.path === 'ground') {
+      enemy.x = groundX(this.plan.theme, -40 - this.distance) + (this.random() - 0.5) * 40;
+      enemy.y = -40;
+    }
+    this.enemies.push(enemy);
+  }
+
+  private moveEnemy(enemy: Enemy, dt: number): void {
+    enemy.time += dt;
+    enemy.flash = Math.max(0, enemy.flash - dt);
+    if (enemy.path === 'ground') {
+      enemy.y += SCROLL_SPEED * dt;
+    } else {
+      const { seconds, points } = PATHS[enemy.path];
+      const [x, y] = along(points, enemy.time / seconds);
+      const newX = (enemy.mirror ? 1 - x : x) * WIDTH + enemy.offset;
+      const newY = y * this.height;
+      if (enemy.time > dt) enemy.angle = Math.atan2(enemy.x - newX, newY - enemy.y);
+      enemy.x = newX;
+      enemy.y = newY;
+    }
+    enemy.nextShot -= dt;
+    // Not from behind or beside the ship: that can't be seen coming.
+    if (enemy.nextShot > 0 || enemy.y < 10 || enemy.y > this.ship.y - 130 || this.state === 'won') return;
+    enemy.nextShot = ENEMIES[enemy.kind].reload * this.settings.reload * (0.8 + this.random() * 0.4);
+    if (enemy.kind === 'heavy') this.fan(enemy, 5, 0.26);
+    else if (enemy.kind !== 'light' || this.random() < 0.7) this.aim(enemy);
+  }
+
+  private isGone(enemy: Enemy): boolean {
+    return enemy.path === 'ground' ? enemy.y > this.height + 40 : enemy.time > PATHS[enemy.path].seconds;
+  }
+
+  private shoot({ x, y }: Place, angle: number, speed = 1, radius = 5): void {
+    const fast = BULLET_SPEED * speed * this.settings.speed;
+    this.bullets.push({ x, y, vx: Math.sin(angle) * fast, vy: Math.cos(angle) * fast, radius });
+  }
+
+  /** Towards the ship; 0 is straight down. */
+  private aimAngle(from: Place): number {
+    return Math.atan2(this.ship.x - from.x, this.ship.y - from.y);
+  }
+
+  private aim(from: Place, speed = 1): void {
+    this.shoot(from, this.aimAngle(from), speed);
+  }
+
+  private fan(from: Place, count: number, step: number): void {
+    for (let i = 0; i < count; i++) this.shoot(from, (i - (count - 1) / 2) * step);
+  }
+
+  private damage(enemy: Enemy, amount: number): void {
+    enemy.health -= amount;
+    enemy.flash = 0.08;
+    if (enemy.health > 0) return;
+    this.enemies = this.enemies.filter((other) => other !== enemy);
+    this.score += ENEMIES[enemy.kind].points;
+    this.events.push({ type: 'boom', x: enemy.x, y: enemy.y, kind: enemy.kind });
+    if (enemy.drop) this.pickups.push({ x: Math.max(25, Math.min(WIDTH - 25, enemy.x)), y: enemy.y, kind: enemy.drop, time: 0 });
+  }
+
+  private hitSomething(shot: Shot): boolean {
+    const inside = (other: Place, { width, height }: { width: number; height: number }): boolean =>
+      ((shot.x - other.x) / (width + 3)) ** 2 + ((shot.y - other.y) / (height + 6)) ** 2 < 1;
+    const enemy = this.enemies.find((other) => inside(other, ENEMIES[other.kind]));
+    const { boss } = this;
+    if (enemy) this.damage(enemy, 1);
+    else if (boss && this.state === 'boss' && this.hitIce(boss, shot)) return true;
+    else if (boss && this.state === 'boss' && bossUp(boss) > OUT_OF_REACH && inside(boss, BOSSES[boss.kind])) this.damageBoss(boss, 1);
+    else return false;
+    this.events.push({ type: 'spark', x: shot.x, y: shot.y });
+    return true;
+  }
+
+  private hitIce(boss: Boss, { x, y }: Shot): boolean {
+    const index = iceAround(boss).findIndex((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < ICE_SIZE);
+    if (index < 0) return false;
+    boss.ice![index]!--;
+    this.events.push({ type: boss.ice![index]! > 0 ? 'spark' : 'crack', x, y });
+    return true;
+  }
+
+  // ---- Pick-ups ----
+
+  private movePickups(dt: number): void {
+    const { ship } = this;
+    for (const pickup of this.pickups) {
+      pickup.time += dt;
+      const distance = Math.hypot(ship.x - pickup.x, ship.y - pickup.y);
+      if (distance < 75) {
+        // Close enough: it comes to the ship.
+        pickup.x += ((ship.x - pickup.x) / distance) * 260 * dt;
+        pickup.y += ((ship.y - pickup.y) / distance) * 260 * dt;
+      } else {
+        pickup.y += 75 * dt;
+      }
+      if (distance < 26) this.collect(pickup);
+    }
+    this.pickups = this.pickups.filter((pickup) => pickup.y < this.height + 30);
+  }
+
+  private collect(pickup: Pickup): void {
+    this.pickups = this.pickups.filter((other) => other !== pickup);
+    const { kind, x, y } = pickup;
+    const isFull = kind === 'power' ? this.power === MAX_POWER : this.hasShield;
+    if (isFull) this.score += 500;
+    else if (kind === 'power') this.power++;
+    else this.hasShield = true;
+    this.events.push({ type: 'pickup', x, y, kind });
+  }
+
+  // ---- The boss ----
+
+  private moveOn(dt: number): void {
+    for (const strike of this.strikes) {
+      const before = strike.time;
+      strike.time += dt;
+      if (before <= STRIKE_WARNING && strike.time > STRIKE_WARNING) this.events.push({ type: 'strike' });
+    }
+    this.strikes = this.strikes.filter((strike) => strike.time < STRIKE_WARNING + STRIKE_SECONDS);
+
+    if (this.state === 'flying' && !this.arrivals.length && !this.enemies.some((enemy) => enemy.kind !== 'ground')) {
+      this.enter('warning');
+      this.events.push({ type: 'warning' });
+    } else if (this.state === 'warning' && this.stateTime > WARNING_SECONDS && !this.boss) {
+      // Stronger for a stronger ship, so the fight takes about as long.
+      const health = Math.round(this.plan.bossHealth * this.settings.health * (0.55 + 0.15 * this.power));
+      this.boss = {
+        kind: this.plan.boss, x: WIDTH / 2, y: -140, time: 0, health, maxHealth: health,
+        angry: false, nextAttack: 0.6, attack: 0, flash: 0,
+      };
+      this.freeze(this.boss);
+    }
+    if (this.boss) this.moveBoss(this.boss, dt);
+  }
+
+  /** New ice around the fortress. */
+  private freeze(boss: Boss): void {
+    if (boss.kind === 'fortress') boss.ice = Array.from({ length: ICE_BLOCKS }, () => Math.ceil(ICE_HEALTH * this.settings.health * (0.4 + 0.2 * this.power)));
+  }
+
+  private enter(state: World['state']): void {
+    this.state = state;
+    this.stateTime = 0;
+  }
+
+  private moveBoss(boss: Boss, dt: number): void {
+    boss.time += dt;
+    boss.flash = Math.max(0, boss.flash - dt);
+    const { y } = BOSSES[boss.kind];
+    if (this.state === 'warning') {
+      const part = Math.min(1, boss.time / BOSS_ENTERS);
+      boss.y = -140 + (y + 140) * (1 - (1 - part) ** 2);
+      if (part === 1) {
+        boss.time = 0;
+        this.enter('boss');
+      }
+      return;
+    }
+    const sway = { bomber: 85, kraken: 45, worm: 75, fortress: 55 }[boss.kind];
+    boss.x = WIDTH / 2 + Math.sin(boss.time * 0.55) * sway;
+    boss.y = y + Math.sin(boss.time * 0.9) * 14;
+    if (boss.dive) this.moveDive(boss, boss.dive, dt);
+
+    for (const shot of this.planned.filter((other) => other.at <= boss.time)) if (bossUp(boss) > OUT_OF_REACH) shot.fire();
+    this.planned = this.planned.filter((other) => other.at > boss.time);
+    boss.nextAttack -= dt;
+    if (boss.nextAttack > 0) return;
+    const attacks: readonly Attack[] = ATTACKS[boss.kind][boss.angry ? 'angry' : 'calm'];
+    this.attack(boss, attacks[boss.attack++ % attacks.length]!);
+    boss.nextAttack = (boss.angry ? 1.25 : 1.7) * this.settings.reload + (boss.dive ? DIVE.ends : 0);
+  }
+
+  private moveDive(boss: Boss, dive: NonNullable<Boss['dive']>, dt: number): void {
+    const before = dive.time;
+    dive.time += dt;
+    const passes = (moment: number): boolean => before < moment && dive.time >= moment;
+    if (passes(DIVE.gone)) {
+      dive.x = Math.max(60, Math.min(WIDTH - 60, this.ship.x));
+      dive.y = Math.max(250, Math.min(this.height - 70, this.ship.y));
+    }
+    if (dive.time > DIVE.gone && dive.time < DIVE.back) Object.assign(boss, { x: dive.x, y: dive.y });
+    if (passes(DIVE.rises)) {
+      this.events.push({ type: 'strike' });
+      for (let i = 0; i < 12; i++) this.shoot(boss, ((i + 0.5) / 12) * Math.PI * 2, 0.8, 6);
+    }
+    if (dive.time > DIVE.ends) boss.dive = undefined;
+  }
+
+  private attack(boss: Boss, attack: Attack): void {
+    const later = (seconds: number, fire: () => void): void => {
+      this.planned.push({ at: boss.time + seconds, fire });
+    };
+    const mouth = (): Place => ({ x: boss.x, y: boss.y + 35 });
+    if (attack === 'fan') {
+      later(0, () => this.fan(mouth(), 7, 0.24));
+      later(0.5, () => this.fan(mouth(), 6, 0.24));
+    } else if (attack === 'burst') {
+      for (let i = 0; i < 4; i++) {
+        later(i * 0.16, () => {
+          for (const side of [-1, 1]) this.aim({ x: boss.x + side * 50, y: boss.y + 20 }, 1.35);
+        });
+      }
+    } else if (attack === 'rain') {
+      for (let i = 0; i < 10; i++) {
+        later(i * 0.13, () => this.shoot({ x: boss.x + (this.random() - 0.5) * 210, y: boss.y + 15 }, 0, 0.9, 7));
+      }
+    } else if (attack === 'spiral') {
+      for (let i = 0; i < 26; i++) later(i * 0.065, () => this.shoot(mouth(), -1.3 + Math.sin(i * 0.5) * 0.15 + (i / 25) * 2.6, 0.95));
+    } else if (attack === 'ring') {
+      const turn = this.random();
+      later(0, () => {
+        for (let i = 0; i < 16; i++) this.shoot(boss, ((i + turn) / 16) * Math.PI * 2, 0.85, 6);
+      });
+    } else if (attack === 'wall') {
+      let opening = this.ship.x;
+      for (let i = 0; i < (boss.angry ? 2 : 1); i++) {
+        // Never far from the one before, so there is time to get there.
+        opening += (this.random() < 0.5 ? -1 : 1) * (70 + this.random() * 60);
+        if (opening < 60 || opening > WIDTH - 60) opening = WIDTH / 2 + (opening < 60 ? -30 : 30);
+        const middle = opening;
+        later(i * 1.5, () => this.dropWall(middle));
+      }
+    } else if (attack === 'dive') {
+      boss.dive = { time: 0, x: boss.x, y: boss.y };
+      later(0, () => this.events.push({ type: 'strike' }));
+    } else {
+      // One where the ship is, the others elsewhere, so there is always a way out.
+      const first = Math.max(30, Math.min(WIDTH - 30, this.ship.x));
+      const places = boss.angry ? [first, (first + 130) % WIDTH, (first + 260) % WIDTH] : [first, (first + 200) % WIDTH];
+      this.strikes.push(...places.map((x) => ({ x, time: 0 })));
+    }
+  }
+
+  /** A row of ice over the whole width, except for one opening. */
+  private dropWall(opening: number): void {
+    this.events.push({ type: 'strike' });
+    for (let i = 0; i < WALL_BLOCKS; i++) {
+      const x = ((i + 0.5) * WIDTH) / WALL_BLOCKS;
+      if (Math.abs(x - opening) < WALL_OPENING / 2) continue;
+      this.bullets.push({ x, y: -25 - (i % 2) * 7, vx: 0, vy: BULLET_SPEED * 0.85 * this.settings.speed, radius: 15, isIce: true });
+    }
+  }
+
+  private damageBoss(boss: Boss, amount: number): void {
+    if (this.state !== 'boss') return;
+    boss.health -= amount;
+    boss.flash = 0.06;
+    if (!boss.angry && boss.health < boss.maxHealth / 2) {
+      boss.angry = true;
+      boss.attack = 0;
+      this.freeze(boss);
+      this.events.push({ type: 'angry' });
+    }
+    if (boss.health > 0) return;
+    this.score += BOSSES[boss.kind].points + this.lives * 1000;
+    this.events.push({ type: 'bossDown', x: boss.x, y: boss.y }, { type: 'won' });
+    this.boss = undefined;
+    this.planned = [];
+    this.bullets = [];
+    this.strikes = [];
+    this.enemies = [];
+    this.enter('won');
+  }
+}
+
+/** The row of the landscape that is at the top of the screen. */
+export const topRow = (distance: number): number => LANDSCAPE_LENGTH - (distance % LANDSCAPE_LENGTH);

@@ -1,0 +1,364 @@
+import { setUpDialog } from '../shared/dialog.ts';
+import { currentLanguage, translatePage } from '../shared/language.ts';
+import '../shared/settings.ts';
+import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
+import type { Note } from '../shared/sound.ts';
+import { Picture } from './draw.ts';
+import { LEVELS, LEVEL_COUNT } from './levels.ts';
+import type { PickupKind } from './levels.ts';
+import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, saveKnowsHelp, saveResult } from './progress.ts';
+import { createGround } from './scenery.ts';
+import { createPickup } from './sprites.ts';
+import { TEXTS } from './texts.ts';
+import { MAX_POWER, WIDTH, World } from './world.ts';
+import type { Difficulty, GameEvent } from './world.ts';
+
+/** The ship moves a bit more than the finger, so the thumb can reach every corner. */
+const DRAG_SPEED = 1.25;
+/** Time for the explosions before the results appear. */
+const LOST_DELAY_MS = 1300;
+const WON_DELAY_MS = 2700;
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+
+const notes = (pitches: number[], gap: number, length: number, volume = 1): Note[] =>
+  pitches.map((pitch, index) => ({ pitch, at: index * gap, length, volume }));
+const boom = (pitch: number, length: number, volume: number, at = 0): Note => ({ pitch, at, length, volume, noise: true });
+
+const BOOMS = {
+  light: [boom(900, 0.25, 1)],
+  medium: [boom(700, 0.4, 1.5)],
+  ground: [boom(600, 0.4, 1.3)],
+  heavy: [boom(450, 0.9, 2.5), boom(1200, 0.3, 1)],
+};
+const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
+  // Soft, because it is heard all the time.
+  shot: notes([880], 0, 0.05, 0.12),
+  pickup: notes([523, 659, 784], 0.07, 0.15),
+  shieldLost: notes([600, 300], 0.08, 0.2),
+  hurt: [boom(700, 0.6, 2.5), ...notes([300, 200, 120], 0.1, 0.3)],
+  warning: notes([440, 330, 440, 330, 440, 330], 0.32, 0.28),
+  crack: [boom(3200, 0.25, 1.2), ...notes([1500, 1100], 0.05, 0.12, 0.4)],
+  angry: [boom(350, 0.8, 2.5), ...notes([130, 98], 0.15, 0.4)],
+  strike: [boom(500, 0.5, 2)],
+  bossDown: [0, 0.2, 0.4, 0.6, 0.8].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.8, 4.5, 1)),
+  lost: notes([392, 330, 262, 196], 0.18, 0.35),
+  won: notes([523, 659, 784, 1047], 0.14, 0.3).map((note) => ({ ...note, at: note.at + 1.6 })),
+};
+
+const find = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
+const canvas = find<HTMLCanvasElement>('#field');
+const panel = find('#panel');
+const goButton = find<HTMLButtonElement>('#go');
+const allLevelsButton = find<HTMLButtonElement>('#all-levels');
+const pauseButton = find<HTMLButtonElement>('#pause');
+const helpButton = find<HTMLButtonElement>('#open-help');
+const helpDialog = find<HTMLDialogElement>('#help');
+const settingsButton = find<HTMLButtonElement>('#open-settings');
+const muteButton = find<HTMLButtonElement>('#mute');
+const message = find('#message');
+const bossBar = find('#boss');
+const difficultySelect = find<HTMLSelectElement>('#difficulty');
+
+const language = currentLanguage();
+const texts = TEXTS[language];
+const picture = new Picture(canvas);
+const keys = new Set<string>();
+
+let difficulty = loadDifficulty();
+let world = new World({ level: 0, difficulty });
+let state: 'levels' | 'loading' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'levels';
+let lastTime = 0;
+let frame = 0;
+let pointer: number | undefined;
+let pointerX = 0;
+let pointerY = 0;
+let dragX = 0;
+let dragY = 0;
+let shown = '';
+let messageTimer = 0;
+
+const lastOpen = (): number => Math.min(openLevel(), LEVELS.length - 1);
+
+function setTouch(touch: boolean): void {
+  document.body.classList.toggle('touch', touch);
+}
+
+function resize(): void {
+  picture.resize();
+  world.resize(canvas.clientWidth, canvas.clientHeight);
+  // Resizing wipes the canvas, so draw at once instead of in the next frame.
+  picture.draw(world, 0);
+}
+
+// ---- Running ----
+
+function run(time: number): void {
+  // After a hiccup the game goes on where it was, instead of jumping ahead.
+  const seconds = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+  if ((state === 'playing' || state === 'ending') && seconds > 0) {
+    const pressed = (key: string): number => Number(keys.has(key));
+    handle(world.step(seconds, {
+      dragX, dragY,
+      moveX: pressed('ArrowRight') - pressed('ArrowLeft'),
+      moveY: pressed('ArrowDown') - pressed('ArrowUp'),
+      fire: pointer !== undefined || keys.has('Space'),
+    }));
+    dragX = 0;
+    dragY = 0;
+  }
+  picture.draw(world, seconds);
+  const goesOn = state === 'playing' || state === 'ending' || (state === 'lost' && picture.isBusy);
+  frame = goesOn ? requestAnimationFrame(run) : 0;
+}
+
+function startRunning(): void {
+  if (frame) return;
+  lastTime = performance.now();
+  frame = requestAnimationFrame(run);
+}
+
+function handle(events: readonly GameEvent[]): void {
+  for (const event of events) {
+    if (event.type === 'boom') play(BOOMS[event.kind]);
+    else if (event.type !== 'spark') play(SOUNDS[event.type]);
+    if (event.type === 'warning') showMessage(texts.warning, 3, true);
+    else if (event.type === 'lost' || event.type === 'won') finish(event.type);
+  }
+  picture.show(events, world);
+  showStatus();
+}
+
+function startLevel(level: number, power?: number): void {
+  state = 'loading';
+  panel.hidden = true;
+  showMessage(texts.labels.loading);
+  showStatus();
+  // The browser has to show the message before the landscape is made.
+  requestAnimationFrame(() => setTimeout(() => {
+    world = new World({ level, difficulty, ...(power && { power }) });
+    world.resize(canvas.clientWidth, canvas.clientHeight);
+    picture.prepare(LEVELS[level]!.theme);
+    showMessage(`${texts.level(level + 1)}\n${texts.themes[LEVELS[level]!.theme]}`, 2);
+    goOn();
+    // The player may have left while it was loading.
+    if (document.hidden) pause();
+  }));
+}
+
+function goOn(): void {
+  state = 'playing';
+  letGo();
+  keys.clear();
+  panel.hidden = true;
+  // Otherwise the space bar would press the button again.
+  (document.activeElement as HTMLElement | null)?.blur();
+  showStatus();
+  startRunning();
+}
+
+function pause(): void {
+  if (state !== 'playing') return;
+  state = 'paused';
+  showPanel();
+}
+
+function finish(result: 'lost' | 'won'): void {
+  state = 'ending';
+  const { level, score, stars } = world;
+  const isBest = result === 'won' && saveResult(difficulty, level, { score, stars });
+  setTimeout(() => {
+    state = result;
+    showPanel(isBest);
+  }, result === 'won' ? WON_DELAY_MS : LOST_DELAY_MS);
+}
+
+// ---- Panels ----
+
+function showLevels(): void {
+  state = 'levels';
+  showPanel();
+}
+
+const starsHtml = (stars: number): string => [1, 2, 3].map((star) => `<span class="star${star <= stars ? ' on' : ''}">★</span>`).join('');
+
+function showPanel(isBest = false): void {
+  const isLevels = state === 'levels';
+  const isEnd = state === 'won' || state === 'lost';
+  find('#title').textContent = state === 'paused' ? texts.paused : state === 'won' ? texts.won : state === 'lost' ? texts.lost : texts.labels.title;
+  const stars = find('#stars');
+  stars.hidden = state !== 'won';
+  stars.innerHTML = starsHtml(world.stars);
+  stars.ariaLabel = texts.stars(world.stars);
+  find('#new-best').textContent = texts.newBest;
+  find('#new-best').hidden = !isBest;
+  find('#results').hidden = !isEnd;
+  find('#final-score').textContent = String(world.score);
+  find('#best').textContent = String(loadResults(difficulty)[world.level]!.score);
+  find('#levels').hidden = !isLevels;
+  const coming = LEVEL_COUNT - LEVELS.length;
+  find('#more').hidden = !isLevels || !coming;
+  find('#more').textContent = texts.more(coming);
+  const hasNext = world.level + 1 < LEVELS.length;
+  goButton.hidden = isLevels || (state === 'won' && !hasNext);
+  goButton.textContent = state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
+  allLevelsButton.hidden = isLevels;
+  find('#quit').hidden = !isLevels;
+  find('#content').hidden = state === 'paused';
+  if (isLevels) updateLevels();
+  showStatus();
+  panel.hidden = false;
+  find('#content').scrollTop = 0;
+  if (!isLevels) (goButton.hidden ? allLevelsButton : goButton).focus({ preventScroll: true });
+}
+
+/** A button with a small picture of the landscape for each level. */
+function createLevels(): void {
+  find('#levels').append(...LEVELS.map(({ theme }, level) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerHTML = '<strong></strong><span></span><small></small>';
+    button.prepend(createGround(theme, WIDTH * 0.75));
+    button.querySelector('strong')!.textContent = `${level + 1}. ${texts.themes[theme]}`;
+    button.addEventListener('click', () => startLevel(level));
+    return button;
+  }));
+}
+
+/** The explanation shows the pick-ups as they look in the game. */
+function showPickups(): void {
+  document.querySelectorAll<HTMLElement>('[data-pickup]').forEach((item) => {
+    const { image } = createPickup(item.dataset.pickup as PickupKind, 4);
+    image.ariaHidden = 'true';
+    item.prepend(image);
+  });
+}
+
+function updateLevels(): void {
+  const results = loadResults(difficulty);
+  document.querySelectorAll<HTMLButtonElement>('#levels button').forEach((button, level) => {
+    const { score, stars } = results[level]!;
+    button.disabled = level > lastOpen();
+    button.title = button.disabled ? texts.locked : '';
+    button.querySelector('span')!.innerHTML = starsHtml(stars);
+    button.querySelector('small')!.textContent = score ? String(score) : '–';
+    button.ariaLabel = [`${texts.level(level + 1)}, ${texts.themes[LEVELS[level]!.theme]}`,
+      button.disabled ? texts.locked : `${texts.stars(stars)}, ${texts.labels.best} ${score}`].join('. ');
+  });
+}
+
+function showMessage(text: string, seconds = 0, isWarning = false): void {
+  clearTimeout(messageTimer);
+  message.textContent = text;
+  message.classList.toggle('warning', isWarning);
+  message.hidden = false;
+  if (seconds) messageTimer = window.setTimeout(() => (message.hidden = true), seconds * 1000);
+}
+
+function showStatus(): void {
+  // The page only changes when something did, not in every frame.
+  const { boss } = world;
+  const now = [world.score, world.lives, world.power, boss?.health, state].join();
+  if (now === shown) return;
+  shown = now;
+  const isFlying = state === 'playing' || state === 'ending' || state === 'paused';
+  find('#score').textContent = isFlying ? String(world.score) : '';
+  find('#controls').hidden = !isFlying;
+  const lives = find('#lives');
+  lives.ariaLabel = texts.lives(world.lives);
+  lives.innerHTML = '<svg viewBox="22 48 56 45"><path d="M50 50 55 66 76 80V87L57 84 55 91H45L43 84 24 87V80L45 66Z"/></svg>'.repeat(world.lives);
+  const power = find('#power');
+  power.ariaLabel = texts.firepower(world.power);
+  power.innerHTML = Array.from({ length: MAX_POWER }, (_, step) => `<i${step < world.power ? ' class="on"' : ''}></i>`).join('');
+  bossBar.hidden = !boss || !isFlying;
+  if (boss) (bossBar.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, boss.health / boss.maxHealth)})`;
+  // While flying there is no time to read, so then the pause button has its place.
+  helpButton.hidden = state !== 'levels' && state !== 'paused';
+  pauseButton.hidden = !isFlying || state === 'paused';
+  pauseButton.disabled = state !== 'playing';
+  settingsButton.hidden = state !== 'levels';
+}
+
+// ---- Controls ----
+
+function letGo(): void {
+  pointer = undefined;
+  dragX = 0;
+  dragY = 0;
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (pointer !== undefined || state !== 'playing') return;
+  if (event.pointerType !== 'mouse') setTouch(true);
+  pointer = event.pointerId;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+  canvas.setPointerCapture(pointer);
+});
+canvas.addEventListener('pointermove', (event) => {
+  if (event.pointerId !== pointer) return;
+  const units = (WIDTH / canvas.clientWidth) * DRAG_SPEED;
+  dragX += (event.clientX - pointerX) * units;
+  dragY += (event.clientY - pointerY) * units;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+});
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  canvas.addEventListener(type, (event) => {
+    if (event.pointerId === pointer) pointer = undefined;
+  });
+}
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+document.addEventListener('keydown', (event) => {
+  if (state !== 'playing' || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.code === 'Space' || ARROWS.includes(event.code)) {
+    event.preventDefault();
+    setTouch(false);
+    keys.add(event.code);
+  } else if (event.code === 'KeyP' || event.code === 'Escape') {
+    pause();
+  }
+});
+document.addEventListener('keyup', (event) => keys.delete(event.code));
+
+goButton.addEventListener('click', () => {
+  if (state === 'paused') goOn();
+  // Keeps the firepower when flying on.
+  else if (state === 'won') startLevel(world.level + 1, world.power);
+  else startLevel(world.level);
+});
+const openHelp = setUpDialog(helpDialog, helpButton);
+helpDialog.addEventListener('close', saveKnowsHelp);
+allLevelsButton.addEventListener('click', showLevels);
+pauseButton.addEventListener('click', pause);
+muteButton.addEventListener('click', () => {
+  setMuted(!isMuted());
+  muteButton.ariaPressed = String(isMuted());
+  muteButton.blur();
+});
+difficultySelect.addEventListener('change', () => {
+  difficulty = difficultySelect.value as Difficulty;
+  saveDifficulty(difficulty);
+  updateLevels();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+window.addEventListener('blur', pause);
+// Not the window's resize event: that can come before the page has its new size, or not at all while starting.
+new ResizeObserver(resize).observe(canvas);
+// Before the click that starts the game, so its first sounds can be heard too.
+for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlockSound);
+
+translatePage(language, texts.labels);
+document.title = texts.labels.title;
+difficultySelect.value = difficulty;
+muteButton.ariaPressed = String(isMuted());
+setTouch(matchMedia('(pointer: coarse)').matches);
+createLevels();
+showPickups();
+picture.prepare(LEVELS[lastOpen()]!.theme);
+resize();
+showLevels();
+if (!knowsHelp()) openHelp();
