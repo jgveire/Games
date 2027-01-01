@@ -4,7 +4,7 @@ import { LANDSCAPE_LENGTH, LEVELS } from './levels.ts';
 import type { Kind, Theme } from './levels.ts';
 import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
-import { createSprites, recolor } from './sprites.ts';
+import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
 import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, DIVE, DIVE_SIZE, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
 import type { Boss, Enemy, GameEvent, World } from './world.ts';
@@ -361,9 +361,11 @@ export class Picture {
     if (this.theme === 'volcano') {
       this.drawDust(enemy, sprites.ash);
       const drill = sprites.part((['drill', 'drill2', 'drill3'] as const)[Math.floor(enemy.time * 14) % 3]!);
-      this.image(drill.image, drill, enemy.x, enemy.y + 26, 0);
+      this.image(drill.image, drill, enemy.x - Math.sin(enemy.angle) * 26, enemy.y + Math.cos(enemy.angle) * 26, enemy.angle);
     }
-    this.sprite(sprites.enemies.ground, enemy.x, enemy.y, enemy.angle, enemy.flash > 0);
+    const { vehicles } = sprites;
+    const turned = (enemy.driven / (TREADS[this.theme] ?? 1)) % 1;
+    this.sprite(vehicles[Math.floor(turned * vehicles.length)]!, enemy.x, enemy.y, enemy.angle, enemy.flash > 0);
     const aim = Math.atan2(enemy.x - world.ship.x, world.ship.y - enemy.y);
     this.sprite(sprites.turret, enemy.x, enemy.y, aim, enemy.flash > 0);
   }

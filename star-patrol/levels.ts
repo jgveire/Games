@@ -91,7 +91,7 @@ export const LANDMARKS = {
   },
   orbit: {
     wheel: { x: 94, y: 212, size: 72 }, solar: { x: 92, y: 404, size: 58 }, wreck: { x: 52, y: 606, size: 34 }, satellite: { x: 344, y: 604, size: 34 },
-    dock: { x: 304, y: 800, size: 74 }, dish: { x: 308, y: 990, size: 52 }, shuttle: { x: 342, y: 1176, size: 36 },
+    dock: { x: 304, y: 800, size: 74 }, dish: { x: 308, y: 990, size: 52 }, shuttle: { x: 342, y: 1146, size: 36 },
   },
 } as const satisfies Record<Theme, Record<string, Place>>;
 
@@ -105,12 +105,17 @@ export function awayFrom(place: Place, x: number, y: number): number {
 const RIVER_REACH = 46;
 const LAVA_REACH = 42;
 
+/** How far this place is from the river, the lava and everything that stands in the landscape. */
+export function spaceAt(theme: Theme, x: number, y: number): number {
+  const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
+  return Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : theme === 'volcano' ? Math.abs(x - lavaX(y)) - LAVA_REACH : Infinity,
+    ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
+}
+
 /** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. In orbit there is only the rail. */
 export function groundX(theme: Theme, y: number): number {
   if (theme === 'orbit') return railX(y);
-  const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
-  const space = (x: number): number =>
-    Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : theme === 'volcano' ? Math.abs(x - lavaX(y)) - LAVA_REACH : Infinity, ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
+  const space = (x: number): number => spaceAt(theme, x, y);
   return [60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].reduce((best, x) => (space(x) > space(best) ? x : best));
 }
 

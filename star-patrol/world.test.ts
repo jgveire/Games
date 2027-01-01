@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, railX, riverX } from './levels.ts';
+import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
 import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
@@ -18,7 +18,7 @@ const newWorld = (start: Partial<Start> = {}): World => new World({ level: 0, di
 
 /** An enemy that stays where it is. */
 const enemyAt = (x: number, y: number, more: Partial<Enemy> = {}): Enemy =>
-  ({ kind: 'ground', path: 'ground', time: 0, offset: 0, mirror: false, angle: 0, flash: 0, x, y, health: 1, nextShot: 99, ...more });
+  ({ kind: 'ground', path: 'ground', time: 0, offset: 0, mirror: false, angle: 0, flash: 0, driven: 0, x, y, health: 1, nextShot: 99, ...more });
 
 function run(world: World, seconds: number, controls: Controls): GameEvent[] {
   const events: GameEvent[] = [];
@@ -303,6 +303,32 @@ test('tanks stay out of the river and off the buildings, and boats off the islan
       for (const island of ISLANDS) assert.ok(awayFrom(island, groundX('ocean', y) + side, y) > 1.25, `boat on land at ${y}`);
     }
   }
+});
+
+test('tanks drive slowly over the map, and never into the water or a building', () => {
+  LEVELS.forEach(({ theme }, level) => {
+    let driven = 0;
+    let count = 0;
+    for (let distance = 0; distance < 1200; distance += 15) {
+      for (const aside of [-20, 0, 20]) {
+        const world = newWorld({ level });
+        world.distance = distance;
+        const tank = enemyAt(groundX(theme, -40 - distance) + (theme === 'orbit' ? 0 : aside), -40);
+        world.enemies = [tank];
+        for (let time = 0; time < 11; time += 0.05) {
+          world.time = 0;
+          world.safe = 9;
+          world.step(0.05, idle);
+          const y = tank.y - world.distance;
+          if (theme === 'orbit') assert.ok(Math.abs(tank.x - railX(y)) < 1, `off the rail at ${y}`);
+          else assert.ok(spaceAt(theme, tank.x, y) > 15, `${theme}: ${spaceAt(theme, tank.x, y)} at ${y}`);
+        }
+        driven += tank.driven;
+        count++;
+      }
+    }
+    assert.ok(driven / count > 80, `${theme}: ${driven / count}`);
+  });
 });
 
 test('a later level starts with more firepower', () => {

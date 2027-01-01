@@ -1,7 +1,7 @@
 // The rules of the game. Knows nothing about the page, so it can be tested on its own.
 // The field is always 400 units wide; y points down and the height depends on the screen.
 
-import { LANDSCAPE_LENGTH, LEVELS, PATHS, groundX } from './levels.ts';
+import { LANDSCAPE_LENGTH, LEVELS, PATHS, groundX, spaceAt } from './levels.ts';
 import type { BossKind, Kind, Level, PickupKind, Point, Wave } from './levels.ts';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -18,6 +18,8 @@ export interface Enemy extends Place {
   angle: number;
   health: number;
   nextShot: number;
+  /** How far it has driven over the ground, for its tracks. */
+  driven: number;
   drop?: PickupKind | undefined;
   /** Seconds left of lighting up after a hit. */
   flash: number;
@@ -73,6 +75,8 @@ export type GameEvent =
 
 export const WIDTH = 400;
 export const SCROLL_SPEED = 62;
+/** How fast a tank drives over the ground. */
+const DRIVE_SPEED = 9;
 export const MAX_POWER = 5;
 export const START_LIVES = 3;
 export const STRIKE_WARNING = 1.1;
@@ -368,7 +372,7 @@ export class World {
         enemy: {
           kind: wave.kind, path: wave.path, time: 0, mirror: wave.mirror ?? false,
           offset: wave.spread ? (index - middle) * wave.spread : 0,
-          x: 0, y: -60, angle: 0, flash: 0,
+          x: 0, y: -60, angle: 0, flash: 0, driven: 0,
           health: ENEMIES[wave.kind].health * this.settings.health,
           nextShot: ENEMIES[wave.kind].reload * this.settings.reload * (0.4 + this.random() * 0.6),
           drop: index === wave.count - 1 ? wave.drop : undefined,
@@ -383,9 +387,8 @@ export class World {
       const y = -40 - this.distance;
       enemy.x = groundX(theme, y);
       enemy.y = -40;
-      // Along the rail, or anywhere in the free space.
-      if (theme === 'orbit') enemy.angle = Math.atan2(groundX(theme, y - 5) - groundX(theme, y + 5), 10);
-      else enemy.x += (this.random() - 0.5) * 40;
+      // On the rail, or anywhere in the free space.
+      if (theme !== 'orbit') enemy.x += (this.random() - 0.5) * 40;
     }
     this.enemies.push(enemy);
   }
@@ -394,7 +397,7 @@ export class World {
     enemy.time += dt;
     enemy.flash = Math.max(0, enemy.flash - dt);
     if (enemy.path === 'ground') {
-      enemy.y += SCROLL_SPEED * dt;
+      this.drive(enemy, dt);
     } else {
       const { seconds, points } = PATHS[enemy.path];
       const [x, y] = along(points, enemy.time / seconds);
@@ -410,6 +413,33 @@ export class World {
     enemy.nextShot = ENEMIES[enemy.kind].reload * this.settings.reload * (0.8 + this.random() * 0.4);
     if (enemy.kind === 'heavy') this.fan(enemy, 5, 0.26);
     else if (enemy.kind !== 'light' || this.random() < 0.7) this.aim(enemy);
+  }
+
+  /** Slowly over the ground, around whatever is in the way; it stops where it can't get through. */
+  private drive(enemy: Enemy, dt: number): void {
+    enemy.y += SCROLL_SPEED * dt;
+    const { theme } = this.plan;
+    const y = enemy.y - this.distance;
+    const way = DRIVE_SPEED * dt;
+    if (theme === 'orbit') {
+      enemy.angle = Math.atan2(groundX(theme, y - 5) - groundX(theme, y + 5), 10);
+      enemy.y += way * Math.cos(enemy.angle);
+      enemy.x = groundX(theme, y + way * Math.cos(enemy.angle));
+      enemy.driven += way;
+      return;
+    }
+    // To the side with the most space, in time.
+    const ahead = (side: number): number => spaceAt(theme, enemy.x + side, y + 45);
+    const wanted = ahead(0) > 30 ? 0 : ahead(8) > ahead(-8) ? -0.6 : 0.6;
+    const angle = enemy.angle + Math.max(-0.5 * dt, Math.min(0.5 * dt, wanted - enemy.angle));
+    const x = Math.max(28, Math.min(WIDTH - 28, enemy.x - Math.sin(angle) * way));
+    const next = y + Math.cos(angle) * way;
+    enemy.angle = angle;
+    const space = spaceAt(theme, x, next);
+    if (space < 18 && space < spaceAt(theme, enemy.x, y)) return;
+    enemy.x = x;
+    enemy.y += next - y;
+    enemy.driven += way;
   }
 
   private isGone(enemy: Enemy): boolean {

@@ -113,6 +113,27 @@ function panels(context: Context, lines: readonly Points[], width = 0.55): void 
   context.stroke();
 }
 
+/** The treads of a track or a wheel, left and right; they move forward with part, from 0 to 1. */
+function treads(context: Context, points: Points, [from, to]: readonly [number, number], gap: number, color: string, part: number): void {
+  const ys = points.map(([, y]) => y);
+  const top = Math.min(...ys);
+  const clip = shape(points);
+  clip.addPath(shape(mirror(points)));
+  context.save();
+  context.clip(clip);
+  context.strokeStyle = color;
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let y = top + gap * (1 - part); y < Math.max(...ys); y += gap) {
+    for (const side of [-1, 1]) {
+      context.moveTo(side * from, y);
+      context.lineTo(side * to, y);
+    }
+  }
+  context.stroke();
+  context.restore();
+}
+
 /** Something that gives light itself. */
 function shine(context: Context, path: Path2D, color: string, size: number): void {
   context.save();
@@ -308,16 +329,10 @@ function drawBomber(context: Context): void {
   panels(context, [[[4, 7], [9.4, 6]], [[3.8, 13], [8.2, 13]]]);
 }
 
-function drawTank(context: Context): void {
-  pair(context, [[8, -20], [14, -20], [16, -16], [16, 16], [14, 20], [8, 20]], '#2c3040', 1.4);
-  context.strokeStyle = '#6a7188';
-  context.lineWidth = 1;
-  context.beginPath();
-  for (let y = -16; y < 19; y += 4) for (const side of [-1, 1]) {
-    context.moveTo(side * 11, y);
-    context.lineTo(side * 15, y);
-  }
-  context.stroke();
+function drawTank(context: Context, part: number): void {
+  const track: Points = [[8, -20], [14, -20], [16, -16], [16, 16], [14, 20], [8, 20]];
+  pair(context, track, '#2c3040', 1.4);
+  treads(context, track, [11, 15], 4, '#6a7188', part);
   plate(context, [[0, -19], [6, -21], [10.5, -14], [10.5, 14], [7, 19], [0, 18]], '#c79a4b');
   pair(context, [[6, -21], [12, -19], [14, -10], [10.5, -7], [7, -13]], '#8c3b34', 1.2);
   panels(context, [[[0, -12], [7, -12]], [[0, 11], [10, 11]]]);
@@ -455,8 +470,12 @@ function drawScorpion(context: Context): void {
 const drawTail = (context: Context): void => armor(context, oval(0, 0, 8, 7), '#a63a42', 1.8, 1.2);
 const drawSting = (context: Context): void => plate(context, [[0, -12], [3, -5], [6, 1], [4.6, 7], [0, 9]], '#4a3350', 1.4, 1.1);
 
-function drawRover(context: Context): void {
-  for (const y of [-15, 0, 15]) pair(context, [[9, y - 5.4], [15, y - 5.4], [16.4, y - 3.6], [16.4, y + 3.6], [15, y + 5.4], [9, y + 5.4]], '#2c3040', 1.2);
+function drawRover(context: Context, part: number): void {
+  for (const y of [-15, 0, 15]) {
+    const wheel: Points = [[9, y - 5.4], [15, y - 5.4], [16.4, y - 3.6], [16.4, y + 3.6], [15, y + 5.4], [9, y + 5.4]];
+    pair(context, wheel, '#2c3040', 1.2);
+    treads(context, wheel, [11.5, 15.6], 3.6, '#6a7188', part);
+  }
   plate(context, [[0, -23], [6, -21], [10.5, -12], [11, 13], [7.6, 22], [0, 23]], '#54709e', 1.9);
   plate(context, [[0, -23], [6, -21], [8.6, -15.6], [0, -13]], '#e9eef7', 1.1);
   panels(context, [[[0, 11], [11, 11]], [[7, -12], [7.4, 11]]]);
@@ -526,16 +545,10 @@ function drawMammoth(context: Context): void {
 
 const drawTrunk = (context: Context): void => armor(context, oval(0, 0, 6.4, 5.4), '#b25b45', 1.5, 1.1);
 
-function drawSnowcat(context: Context): void {
-  pair(context, [[7, -19], [15, -19], [17, -16], [17, 17], [15, 20], [7, 20]], '#272c42', 1.4);
-  context.strokeStyle = '#717a98';
-  context.lineWidth = 1;
-  context.beginPath();
-  for (let y = -16; y < 19; y += 3.6) for (const side of [-1, 1]) {
-    context.moveTo(side * 11.5, y);
-    context.lineTo(side * 16, y);
-  }
-  context.stroke();
+function drawSnowcat(context: Context, part: number): void {
+  const track: Points = [[7, -19], [15, -19], [17, -16], [17, 17], [15, 20], [7, 20]];
+  pair(context, track, '#272c42', 1.4);
+  treads(context, track, [11.5, 16], 3.6, '#717a98', part);
   // The snow plow.
   plate(context, [[0, -27], [10, -26], [18, -22], [17, -18.5], [9, -21], [0, -22]], STEEL, 1.3);
   plate(context, [[0, -21], [7, -20], [10.5, -13], [10.5, 15], [7, 21], [0, 22]], '#e8682f', 1.9);
@@ -604,17 +617,11 @@ const drawPaddle = (context: Context): void => {
   armor(context, shape([[17, -7.4], [27, -4], [32, 4], [24, 8], [19, 3]]), '#a8743f', 1.2, 0.9);
 };
 
-function drawDriller(context: Context): void {
+function drawDriller(context: Context, part: number): void {
   const ochre = '#e2a233';
-  pair(context, [[7, -17], [15, -17], [17, -14], [17, 18], [15, 21], [7, 21]], '#272c42', 1.4);
-  context.strokeStyle = '#717a98';
-  context.lineWidth = 1;
-  context.beginPath();
-  for (let y = -14; y < 20; y += 3.6) for (const side of [-1, 1]) {
-    context.moveTo(side * 11.5, y);
-    context.lineTo(side * 16, y);
-  }
-  context.stroke();
+  const track: Points = [[7, -17], [15, -17], [17, -14], [17, 18], [15, 21], [7, 21]];
+  pair(context, track, '#272c42', 1.4);
+  treads(context, track, [11.5, 16], 3.6, '#717a98', part);
   plate(context, [[0, -21], [9, -20], [11, -13], [11, 15], [7, 22], [0, 23]], ochre, 1.9);
   plate(context, [[0, -21], [9, -20], [10.4, -15], [0, -14]], DARK, 1.1);
   // Warning stripes.
@@ -1101,7 +1108,7 @@ function bullet(scale: number): HTMLCanvasElement {
   return canvas;
 }
 
-const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [number, number, (context: Context) => void]>> = {
+const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [number, number, (context: Context, part: number) => void]>> = {
   earth: { light: [46, 46, drawFighter], medium: [66, 52, drawGunship], heavy: [128, 68, drawBomber], ground: [36, 44, drawTank] },
   ocean: { light: [50, 50, drawManta], medium: [60, 48, drawDiver], heavy: [128, 72, drawCatamaran], ground: [28, 56, drawBoat] },
   desert: { light: [46, 46, drawScarab], medium: [34, 62, drawDragonfly], heavy: [128, 80, drawScorpion], ground: [38, 50, drawRover] },
@@ -1109,6 +1116,10 @@ const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [nu
   volcano: { light: [50, 44, drawBat], medium: [34, 60, drawPhoenix], heavy: [100, 106, drawTurtle], ground: [40, 50, drawDriller] },
   orbit: { light: [48, 48, drawDart], medium: [30, 46, drawProbe], heavy: [128, 90, drawCruiser], ground: [42, 50, drawCarriage] },
 };
+
+/** How far a vehicle drives before its treads look the same again. Without one nothing turns. */
+export const TREADS: Partial<Record<Theme, number>> = { earth: 4, desert: 3.6, arctic: 3.6, volcano: 3.6 };
+const TREAD_STEPS = 8;
 
 type Draw = (context: Context) => void;
 /** Flies nose down, so it is turned. */
@@ -1164,14 +1175,16 @@ export type Sprites = ReturnType<typeof createSprites>;
 
 export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
   const parts = new Map<keyof typeof PARTS, Sprite>();
-  const enemy = (kind: keyof (typeof ENEMIES)[Theme]): Sprite => {
+  const enemy = (kind: keyof (typeof ENEMIES)[Theme], part = 0): Sprite => {
     const [width, height, draw] = ENEMIES[theme][kind];
-    return create(width, height, scale, draw, true);
+    return create(width, height, scale, (context) => draw(context, part), true);
   };
   return {
     /** One for each step of firepower. */
     ships: [1, 2, 3, 4, 5].map((power) => createShip(power, scale)),
     enemies: { light: enemy('light'), medium: enemy('medium'), heavy: enemy('heavy'), ground: enemy('ground') },
+    /** The ground enemy with its treads in every position. */
+    vehicles: Array.from({ length: TREADS[theme] ? TREAD_STEPS : 1 }, (_, i) => enemy('ground', i / TREAD_STEPS)),
     /** Made when it is needed for the first time. */
     part: (name: keyof typeof PARTS): Sprite => {
       let sprite = parts.get(name);
