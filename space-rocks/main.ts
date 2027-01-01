@@ -56,7 +56,7 @@ function readBest(): number {
   return Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
 }
 
-/** On a phone the ship fires by itself; with a keyboard the space bar does. */
+/** On a phone the ship fires while a finger is on the screen; with a keyboard the space bar does. */
 function setTouch(touch: boolean): void {
   document.body.classList.toggle('touch', touch);
 }
@@ -65,7 +65,8 @@ const isTouch = (): boolean => document.body.classList.contains('touch');
 function resize(): void {
   picture.resize();
   world.resize(canvas.clientWidth, canvas.clientHeight);
-  if (!frame) picture.draw(world, 0);
+  // Resizing wipes the canvas, so draw at once instead of in the next frame.
+  picture.draw(world, 0);
 }
 
 function run(time: number): void {
@@ -74,7 +75,7 @@ function run(time: number): void {
   lastTime = time;
   if (state === 'playing') {
     const turn = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
-    handle(world.step(seconds, { aim, turn, fire: isTouch() || keys.has('Space') }));
+    handle(world.step(seconds, { aim, turn, fire: (isTouch() && pointer !== undefined) || keys.has('Space') }));
   }
   picture.draw(world, seconds);
   frame = state === 'playing' || (state === 'over' && picture.isBusy) ? requestAnimationFrame(run) : 0;
@@ -216,7 +217,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 window.addEventListener('blur', pause);
-window.addEventListener('resize', resize);
+// Not the window's resize event: that can come before the page has its new size, or not at all while starting.
+new ResizeObserver(resize).observe(canvas);
 // Before the click that starts the game, so its first sounds can be heard too.
 for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlockSound);
 
