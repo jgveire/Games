@@ -86,14 +86,14 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <form method="dialog">
       <h2 id="settings-title" data-text="settings">Settings</h2>
-      <label class="setting">
-        <span data-text="difficulty">Difficulty</span>
-        <select id="difficulty">
-          <option value="easy" data-text="easy">Easy</option>
-          <option value="medium" data-text="medium">Medium</option>
-          <option value="hard" data-text="hard">Hard</option>
-        </select>
-      </label>
+      <fieldset id="difficulty">
+        <legend data-text="difficulty">Difficulty</legend>
+        <div class="choices">
+          <label><input type="radio" name="difficulty" value="easy"><span data-text="easy">Easy</span></label>
+          <label><input type="radio" name="difficulty" value="medium"><span data-text="medium">Medium</span></label>
+          <label><input type="radio" name="difficulty" value="hard"><span data-text="hard">Hard</span></label>
+        </div>
+      </fieldset>
       <button class="done" data-text="done">Done</button>
     </form>
   </dialog>

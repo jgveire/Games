@@ -68,7 +68,7 @@ const settingsButton = find<HTMLButtonElement>('#open-settings');
 const muteButton = find<HTMLButtonElement>('#mute');
 const message = find('#message');
 const bossBar = find('#boss');
-const difficultySelect = find<HTMLSelectElement>('#difficulty');
+const difficultyChoices = find('#difficulty');
 
 const language = currentLanguage();
 const texts = TEXTS[language];
@@ -439,8 +439,8 @@ muteButton.addEventListener('click', () => {
   muteButton.ariaPressed = String(isMuted());
   muteButton.blur();
 });
-difficultySelect.addEventListener('change', () => {
-  difficulty = difficultySelect.value as Difficulty;
+difficultyChoices.addEventListener('change', (event) => {
+  difficulty = (event.target as HTMLInputElement).value as Difficulty;
   saveDifficulty(difficulty);
   updateLevels();
 });
@@ -455,7 +455,7 @@ for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unl
 
 translatePage(language, texts.labels);
 document.title = texts.labels.title;
-difficultySelect.value = difficulty;
+find<HTMLInputElement>(`#difficulty [value=${difficulty}]`).checked = true;
 muteButton.ariaPressed = String(isMuted());
 setTouch(matchMedia('(pointer: coarse)').matches);
 void load();

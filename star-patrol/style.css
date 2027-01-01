@@ -234,8 +234,14 @@ body:not(.touch) .touch { display: none; }
 .done { background: linear-gradient(#ffe08a 3px, var(--yellow) 3px calc(100% - 6px), #c98510 calc(100% - 6px)); color: var(--ink); }
 @media (hover: hover) { #buttons > :hover, .done:hover, #levels button:enabled:hover { filter: brightness(1.1); } }
 
-/* The border keeps the arrow away from the cut corner. */
-dialog select { border-right: 10px solid #2b57d6; border-radius: 0; background: #2b57d6; clip-path: var(--cut); font-weight: 600; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { margin-bottom: 8px; padding: 0; }
+.choices { display: flex; padding: 4px; background: rgb(6 10 26 / 0.6); clip-path: var(--cut); }
+.choices label { position: relative; flex: 1; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choices span { display: grid; place-items: center; min-height: 44px; color: var(--text-soft); font-size: min(1rem, 4.4vw); }
+.choices input:checked + span { background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 5px), #1a3590 calc(100% - 5px)); clip-path: var(--cut); color: white; font-weight: 700; }
+.choices input:focus-visible + span { outline: 2px solid white; outline-offset: -4px; }
 
 /* Only moves with transform, so it goes on while the landscape is being painted. */
 #loading {
