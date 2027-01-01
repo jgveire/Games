@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, riverX } from './levels.ts';
+import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, riverX } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { DIVE, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, iceAround, startPower } from './world.ts';
+import { DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, iceAround, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -193,9 +193,41 @@ test('a wall of ice always has an opening that is wide enough', () => {
     world.safe = 9;
     world.step(0.05, idle);
     world.step(0.05, idle);
-    const edges = [0, ...world.bullets.filter(({ isIce }) => isIce).map(({ x }) => x), WIDTH];
+    const edges = [0, ...world.bullets.filter(({ look }) => look === 'ice').map(({ x }) => x), WIDTH];
     assert.ok(edges.length > 8);
     assert.ok(Math.max(...edges.slice(1).map((x, j) => x - edges[j]!)) > 100);
+  }
+});
+
+test('a burning rock only hurts where it lands, and after its warning', () => {
+  const world = atBoss(4);
+  world.boss!.nextAttack = 99;
+  world.ship.y = 700;
+  world.impacts = [{ x: world.ship.x, y: world.ship.y, time: 0 }, { x: world.ship.x, y: world.ship.y - 200, time: 0 }];
+  world.step(IMPACT_WARNING - 0.1, idle);
+  assert.equal(world.lives, 3);
+  world.step(0.2, idle);
+  assert.equal(world.lives, 2);
+});
+
+test('the breath of the dragon never reaches one side of the screen', () => {
+  for (const random of [0.2, 0.8]) {
+    const world = newWorld({ level: 4, random: () => random });
+    world.boss = { kind: 'dragon', x: WIDTH / 2, y: 150, time: 0, health: 999, maxHealth: 999, angry: false, nextAttack: 0, attack: 0, flash: 0 };
+    world.state = 'boss';
+    const [left, right] = [60, WIDTH - 60].map((x) => {
+      world.ship.x = x;
+      let isHit = false;
+      world.boss!.attack = 0;
+      world.boss!.nextAttack = 0;
+      for (let i = 0; i < 110; i++) {
+        world.safe = 9;
+        world.step(0.05, idle);
+        isHit ||= world.bullets.some((flame) => flame.look === 'fire' && Math.hypot(flame.x - x, flame.y - world.ship.y) < 22);
+      }
+      return isHit;
+    });
+    assert.notEqual(left, right);
   }
 });
 
@@ -206,6 +238,9 @@ test('tanks stay out of the river and off the buildings, and boats off the islan
     for (const place of Object.values(LANDMARKS.earth)) assert.ok((awayFrom(place, tank, y) - 1) * place.size > 25, `tank on a building at ${y}`);
     const rover = groundX('desert', y);
     for (const place of Object.values(LANDMARKS.desert)) assert.ok((awayFrom(place, rover, y) - 1) * place.size > 25, `rover on a building at ${y}`);
+    const driller = groundX('volcano', y);
+    assert.ok(Math.abs(lavaX(y) - driller) > 65, `driller in the lava at ${y}`);
+    for (const place of Object.values(LANDMARKS.volcano)) assert.ok((awayFrom(place, driller, y) - 1) * place.size > 25, `driller on a building at ${y}`);
     const snowcat = groundX('arctic', y);
     for (const place of Object.values(LANDMARKS.arctic)) assert.ok((awayFrom(place, snowcat, y) - 1) * place.size > 25, `snowcat in the water or on a building at ${y}`);
     // Also at the side of the boat, and where the coast sticks out.

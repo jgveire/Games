@@ -40,6 +40,7 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   crack: [boom(3200, 0.25, 1.2), ...notes([1500, 1100], 0.05, 0.12, 0.4)],
   angry: [boom(350, 0.8, 2.5), ...notes([130, 98], 0.15, 0.4)],
   strike: [boom(500, 0.5, 2)],
+  impact: [boom(420, 0.45, 2)],
   bossDown: [0, 0.2, 0.4, 0.6, 0.8].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.8, 4.5, 1)),
   lost: notes([392, 330, 262, 196], 0.18, 0.35),
   won: notes([523, 659, 784, 1047], 0.14, 0.3).map((note) => ({ ...note, at: note.at + 1.6 })),

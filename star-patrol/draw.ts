@@ -6,7 +6,7 @@ import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { DIVE, DIVE_SIZE, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, bossUp, iceAround, topRow } from './world.ts';
+import { DIVE, DIVE_SIZE, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, bossUp, iceAround, topRow } from './world.ts';
 import type { Boss, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -40,6 +40,15 @@ const EXHAUSTS: Record<Theme, Partial<Record<Kind, { engines: Engines; image: 'e
     light: { engines: [[3.6, 15, 6, 17]], image: 'flame' },
     heavy: { engines: [[17, 40, 12, 24]], image: 'exhaust' },
   },
+  volcano: {
+    light: { engines: [[3.2, 15, 5, 15]], image: 'exhaust' },
+    heavy: { engines: [[13, 42, 12, 24]], image: 'exhaust' },
+  },
+};
+/** What drifts by: snow, or ash with glowing bits in it. */
+const FLAKES: Partial<Record<Theme, readonly string[]>> = {
+  arctic: ['rgb(255 255 255 / 0.85)'],
+  volcano: ['rgb(186 178 194 / 0.6)', 'rgb(186 178 194 / 0.6)', 'rgb(255 158 62 / 0.9)'],
 };
 const BOSS_ENGINES: Engines = [[32, 24, 15, 30], [50, 27, 15, 27], [70, 24, 15, 24]];
 
@@ -107,6 +116,10 @@ export class Picture {
       else if (event.type === 'hurt') {
         this.blast(event.x, event.y, 2);
         this.shake = 0.5;
+      } else if (event.type === 'impact') {
+        this.blast(event.x, event.y, 1.8);
+        this.ring(event.x, event.y, 62, 0.35);
+        this.shake = Math.max(this.shake, 0.2);
       } else if (event.type === 'strike') {
         this.shake = 0.3;
       } else if (event.type === 'angry' && world.boss) {
@@ -182,9 +195,11 @@ export class Picture {
     this.drawLandscape(world, scenery);
     for (const enemy of world.enemies) if (enemy.kind === 'ground') this.drawGroundEnemy(enemy, world, sprites);
     this.drawClouds(world, scenery);
-    if (this.theme === 'arctic' && !this.calm) this.drawSnow(world);
+    const flakes = FLAKES[this.theme];
+    if (flakes && !this.calm) this.drawFlakes(world, flakes);
     this.drawShadows(world, sprites);
     this.drawStrikes(world, sprites);
+    this.drawImpacts(world, sprites);
     if (world.boss) this.drawBoss(world.boss, world, sprites);
     for (const enemy of world.enemies) {
       if (enemy.kind === 'ground') continue;
@@ -206,8 +221,10 @@ export class Picture {
     this.drawParticles('fire');
     context.globalCompositeOperation = 'source-over';
     // On top of everything: what can hit you must always be visible.
-    for (const { x, y, radius, isIce } of world.bullets) {
-      if (isIce) {
+    this.drawFire(world, sprites);
+    for (const { x, y, radius, look } of world.bullets) {
+      if (look === 'fire') continue;
+      if (look === 'ice') {
         const ice = sprites.part('icicle');
         context.drawImage(sprites.danger, x - 36, y - 36, 72, 72);
         this.image(ice.image, ice, x, y, Math.sin(x) * 0.4);
@@ -215,6 +232,24 @@ export class Picture {
       }
       const size = radius * 4.8;
       context.drawImage(sprites.bullet, x - size / 2, y - size / 2, size, size);
+    }
+  }
+
+  /** Flames that are close together become one stream. */
+  private drawFire({ bullets }: World, sprites: Sprites): void {
+    const { context } = this;
+    const flames = bullets.filter(({ look }) => look === 'fire');
+    if (!flames.length) return;
+    for (const { x, y } of flames) context.drawImage(sprites.fire, x - 26, y - 26, 52, 52);
+    for (const [size, color] of [[1.3, '#7a1400'], [1.1, '#ff6a1c'], [0.72, '#ffb13c'], [0.4, '#fff2b0']] as const) {
+      context.fillStyle = color;
+      context.beginPath();
+      flames.forEach(({ x, y, radius }, i) => {
+        const width = radius * size * (1 + 0.12 * Math.sin(this.time * 30 + i * 2.1));
+        context.moveTo(x + width, y);
+        context.arc(x, y, width, 0, Math.PI * 2);
+      });
+      context.fill();
     }
   }
 
@@ -231,6 +266,8 @@ export class Picture {
       this.image(flake.image, flake, enemy.x, enemy.y, enemy.time * 1.6);
     }
     if (this.theme === 'arctic' && enemy.kind === 'heavy') this.drawTrunk(enemy, sprites);
+    if (this.theme === 'volcano' && enemy.kind === 'medium') this.drawWings(enemy, 0, [[6, 0, 0]], 1, 7, sprites, 'feathers');
+    if (this.theme === 'volcano' && enemy.kind === 'heavy') this.drawWings(enemy, 0, [[31, -17, 0.25], [30, 17, -0.25]], 1, 4, sprites, 'paddle');
   }
 
   /** What moves above an enemy: rotors and a tail. */
@@ -296,7 +333,7 @@ export class Picture {
     for (const enemy of world.enemies) {
       if (enemy.kind !== 'ground') shadow(sprites.enemies[enemy.kind], enemy.x, enemy.y, enemy.kind === 'light' ? enemy.angle : 0, 24, this.wingWidth(enemy));
     }
-    if (world.boss?.kind === 'bomber' || world.boss?.kind === 'fortress') shadow(sprites.boss, world.boss.x, world.boss.y, 0, 34);
+    if (world.boss && world.boss.kind !== 'kraken' && world.boss.kind !== 'worm') shadow(sprites.boss, world.boss.x, world.boss.y, 0, 34);
     if (world.state !== 'lost') shadow(this.ship(world, sprites), world.ship.x, world.ship.y, 0, 24);
     context.globalAlpha = 1;
   }
@@ -305,6 +342,11 @@ export class Picture {
     if (this.theme === 'ocean') this.drawWake(enemy, sprites);
     if (this.theme === 'desert') this.drawDust(enemy, sprites.dust);
     if (this.theme === 'arctic') this.drawDust(enemy, sprites.snow);
+    if (this.theme === 'volcano') {
+      this.drawDust(enemy, sprites.ash);
+      const drill = sprites.part((['drill', 'drill2', 'drill3'] as const)[Math.floor(enemy.time * 14) % 3]!);
+      this.image(drill.image, drill, enemy.x, enemy.y + 26, 0);
+    }
     this.sprite(sprites.enemies.ground, enemy.x, enemy.y, 0, enemy.flash > 0);
     const aim = Math.atan2(enemy.x - world.ship.x, world.ship.y - enemy.y);
     this.sprite(sprites.turret, enemy.x, enemy.y, aim, enemy.flash > 0);
@@ -350,6 +392,8 @@ export class Picture {
       this.drawWorm(boss, sprites);
     } else if (boss.kind === 'fortress') {
       this.drawFortress(boss, world, sprites);
+    } else if (boss.kind === 'dragon') {
+      this.drawDragon(boss, sprites);
     } else {
       if (boss.kind === 'kraken') this.drawArms(boss, sprites);
       else this.drawExhaust(boss, 0, BOSS_ENGINES, sprites.exhaust);
@@ -374,9 +418,10 @@ export class Picture {
     context.restore();
   }
 
-  /** The manta flaps its wings: seen from above they get narrower and wider. Each one in its own rhythm. */
+  /** The manta and the bat flap their wings: seen from above they get narrower and wider. Each one in its own rhythm. */
   private wingWidth(enemy: Enemy): number {
-    return this.theme === 'ocean' && enemy.kind === 'light' ? 0.84 + 0.18 * Math.sin(enemy.time * 8) : 1;
+    if (enemy.kind !== 'light') return 1;
+    return this.theme === 'ocean' ? 0.84 + 0.18 * Math.sin(enemy.time * 8) : this.theme === 'volcano' ? 0.8 + 0.22 * Math.sin(enemy.time * 15) : 1;
   }
 
   /** The diver paddles with its fins and leaves bubbles. */
@@ -437,7 +482,7 @@ export class Picture {
   }
 
   /** Wings that beat too fast to see: at the given places beside the middle, each with its own angle. */
-  private drawWings({ x, y, time }: Enemy, angle: number, places: readonly (readonly [side: number, back: number, turn: number])[], size: number, speed: number, sprites: Sprites, name: 'wing' | 'flipper' = 'wing'): void {
+  private drawWings({ x, y, time }: Enemy, angle: number, places: readonly (readonly [side: number, back: number, turn: number])[], size: number, speed: number, sprites: Sprites, name: 'wing' | 'flipper' | 'feathers' | 'paddle' = 'wing'): void {
     const { context } = this;
     const { image, width, height } = sprites.part(name);
     places.forEach(([side, back, turn], i) => {
@@ -508,19 +553,86 @@ export class Picture {
     }
   }
 
-  /** Snow that drifts by, below everything that flies. */
-  private drawSnow(world: World): void {
+  /** Below everything that flies. */
+  private drawFlakes(world: World, colors: readonly string[]): void {
     const { context } = this;
-    context.fillStyle = 'rgb(255 255 255 / 0.85)';
-    context.beginPath();
-    for (let i = 0; i < 70; i++) {
-      const size = 0.7 + (i % 5) * 0.28;
-      const x = (((i * 137.5 + Math.sin(this.time * 0.9 + i) * 14 + this.time * (12 + (i % 4) * 5)) % 420) + 420) % 420 - 10;
-      const y = (i * 91.7 + this.time * (70 + (i % 7) * 16)) % (world.height + 20) - 10;
-      context.moveTo(x + size, y);
-      context.arc(x, y, size, 0, Math.PI * 2);
+    colors.forEach((color, first) => {
+      context.fillStyle = color;
+      context.beginPath();
+      for (let i = first; i < 70; i += colors.length) {
+        const size = 0.7 + (i % 5) * 0.28;
+        const x = (((i * 137.5 + Math.sin(this.time * 0.9 + i) * 14 + this.time * (12 + (i % 4) * 5)) % 420) + 420) % 420 - 10;
+        const y = (i * 91.7 + this.time * (70 + (i % 7) * 16)) % (world.height + 20) - 10;
+        context.moveTo(x + size, y);
+        context.arc(x, y, size, 0, Math.PI * 2);
+      }
+      context.fill();
+    });
+  }
+
+  private drawDragon(boss: Boss, sprites: Sprites): void {
+    const { context } = this;
+    const beat = Math.sin(this.time * (boss.angry ? 5.5 : 3.4));
+    // The tail, from the back to the tip.
+    const tail = sprites.part('dragonTail');
+    let angle = 0;
+    let x = boss.x;
+    let y = boss.y - 48;
+    for (let i = 0; i < 10; i++) {
+      const size = 1 - i * 0.07;
+      this.image(tail.image, tail, x, y, angle, size);
+      angle += Math.sin(this.time * 1.9 - i * 0.55) * 0.13;
+      x += Math.sin(angle) * 15 * size;
+      y -= Math.cos(angle) * 15 * size;
     }
-    context.fill();
+    const wing = sprites.part('dragonWing');
+    for (const side of [-1, 1]) {
+      context.save();
+      context.translate(boss.x + side * 17, boss.y - 14);
+      context.scale(side * (0.86 + beat * 0.14), 1);
+      context.rotate(beat * 0.07);
+      context.drawImage(wing.image, -wing.width / 2, -wing.height / 2, wing.width, wing.height);
+      context.restore();
+    }
+    this.sprite(sprites.boss, boss.x, boss.y, 0, boss.flash > 0);
+    if (!boss.charge) return;
+    // It takes a deep breath.
+    const size = 120 - boss.charge * 90;
+    context.globalCompositeOperation = 'lighter';
+    context.drawImage(sprites.fire, boss.x - size / 2, boss.y + 72 - size / 2, size, size);
+    context.globalCompositeOperation = 'source-over';
+  }
+
+  /** A circle where a burning rock comes down, and the rock itself. */
+  private drawImpacts(world: World, sprites: Sprites): void {
+    const { context } = this;
+    const rock = sprites.part('meteor');
+    for (const { x, y, time } of world.impacts) {
+      const part = Math.min(1, time / IMPACT_WARNING);
+      context.beginPath();
+      context.arc(x, y, IMPACT_SIZE, 0, Math.PI * 2);
+      context.fillStyle = `rgb(255 40 60 / ${0.16 + 0.26 * part * (Math.floor(time * 10) % 2 ? 1 : 0.55)})`;
+      context.fill();
+      context.strokeStyle = 'rgb(255 110 130 / 0.95)';
+      context.lineWidth = 2;
+      context.stroke();
+      context.beginPath();
+      context.arc(x, y, IMPACT_SIZE * part, 0, Math.PI * 2);
+      context.stroke();
+    }
+    for (const { x, y, time } of world.impacts) {
+      const left = Math.max(0, 1 - time / IMPACT_WARNING);
+      const [rockX, rockY] = [x + left * 150, y - left * 620];
+      context.globalCompositeOperation = 'lighter';
+      for (let i = 5; i >= 0; i--) {
+        const size = 62 - i * 8;
+        context.globalAlpha = 1 - i * 0.15;
+        context.drawImage(sprites.fire, rockX + i * 4.5 - size / 2, rockY - i * 17 - size / 2, size, size);
+      }
+      context.globalAlpha = 1;
+      context.globalCompositeOperation = 'source-over';
+      this.image(rock.image, rock, rockX, rockY, this.time * 4 + x, 1 + left * 0.5);
+    }
   }
 
   private drawWorm(boss: Boss, sprites: Sprites): void {
@@ -652,7 +764,7 @@ export class Picture {
     this.image(sprite.image, sprite, x, y, angle, 1, wide);
     if (!isHit) return;
     // Large ones are hit all the time, and would stay white.
-    this.context.globalAlpha = sprite.width > 100 ? 0.16 : 0.55;
+    this.context.globalAlpha = Math.max(sprite.width, sprite.height) > 100 ? 0.16 : 0.55;
     this.image(sprite.white, sprite, x, y, angle, 1, wide);
     this.context.globalAlpha = 1;
   }

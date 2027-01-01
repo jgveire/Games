@@ -2,8 +2,8 @@
 // then trees in three tones, and the landmarks on top.
 // Everything repeats after LANDSCAPE_LENGTH, so a landscape can scroll on forever.
 
-import { drawArcticDetail, drawArcticLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawOceanLandmarks, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
-import { ISLANDS, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, riverX } from './levels.ts';
+import { drawArcticDetail, drawArcticLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawOceanLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
+import { ISLANDS, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, lavaX, riverX } from './levels.ts';
 import type { Place, Theme } from './levels.ts';
 import { WIDTH } from './world.ts';
 
@@ -297,7 +297,57 @@ function arctic(x: number, y: number): Color {
   return mix(snow, mix([168, 192, 226], [188, 209, 235], step(0.91, part, 0.02)), step(0.82, part, 0.01) * step(0.45, hills(x, y, 110, 265), 0.12));
 }
 
-const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic };
+// ---- Volcano ----
+
+const VOLCANO_PLACES = Object.values(LANDMARKS.volcano);
+const lavaBend = smooth((x, y) => (rough(x, y, 74, 301, 3) - 0.5) * 48);
+const lavaWidth = smooth((x, y) => 12 + hills(x, y, 90, 307) * 12);
+/** Below 0 is lava. */
+const fromLava = (x: number, y: number): number => Math.abs(x + lavaBend(x, y) - lavaX(y)) - lavaWidth(x, y);
+const glowWidth = smooth((x, y) => (ramp(0.42, 0.7, hills(x, y, 140, 311)) * 5.4 + 0.5) * ramp(1, 1.3, Math.min(...VOLCANO_PLACES.map((place) => awayFrom(place, x, y)))) - 0.6);
+const plateBend = smooth((x, y) => rough(x, y, 44, 315, 3) - 0.5);
+const plateEdge = (x: number, y: number): { id: number; edge: number } => patches(x + plateBend(x, y) * 30, y + plateBend(x + 90, y) * 30, 96, 321);
+/** Less precise, but much faster. */
+const nearPlateEdge = smooth((x, y) => plateEdge(x, y).edge);
+const ashAt = smooth((x, y) => rough(x, y, 130, 331, 4));
+const rustAt = smooth((x, y) => rough(x, y, 110, 341, 4));
+const basaltAt = smooth((x, y) => rough(x, y, 30, 351, 3));
+
+function volcano(x: number, y: number): Color {
+  const lava = fromLava(x, y);
+  if (lava < 0) {
+    // Pieces of cold crust float on it.
+    const crust = patches(x + lavaBend(x, y), y, 24, 361);
+    if (crust.id > 0.66 && lava < -3 && crust.edge > 3) return crust.edge > 5.4 ? [74, 48, 66] : [168, 50, 44];
+    const wave = (hills(x + lavaBend(x, y), y, 15, 365) - 0.5) * 7;
+    const hot = mix(mix([222, 72, 42], [246, 128, 44], step(3.5, wave - lava, 0.7)), [255, 184, 70], step(8.5, wave - lava, 0.7));
+    return mix(hot, [255, 228, 140], step(13, wave - lava, 0.7));
+  }
+  if (lava < 2) return [255, 176, 84];
+  if (lava < 5.5) return [112, 42, 56];
+  const width = glowWidth(x, y);
+  const { id, edge } = plateEdge(x, y);
+  if (width > 0.3) {
+    if (edge < width) return mix([236, 88, 44], [255, 186, 78], step(width * 0.55, width - edge, 0.3));
+    if (edge < width + 2) return [116, 44, 58];
+  } else if (edge < 1.3) {
+    return [54, 46, 74];
+  }
+  // The side of each plate that catches the light.
+  const brush = basaltAt(x, y);
+  let ground: Color = mix(mix([74, 65, 94], [86, 76, 107], step(0.44, brush)), [99, 88, 120], step(0.6, brush));
+  ground = mix(ground, [60, 52, 82], id > 0.6 ? 0.35 : 0);
+  const rust = rustAt(x, y);
+  ground = mix(ground, mix([122, 70, 82], [140, 82, 86], step(0.5, brush)), step(0.58, rust));
+  const ash = ashAt(x, y);
+  ground = mix(ground, mix([140, 130, 152], [160, 149, 167], step(0.52, brush)), step(0.57, ash));
+  ground = mix(ground, [110, 98, 126], step(0.557, ash) - step(0.57, ash));
+  if (edge < width + 5 && nearPlateEdge(x + 2.5, y + 2.5) > edge) ground = mix(ground, [134, 120, 152], 0.55);
+  // Lit by the lava.
+  return mix(ground, [204, 84, 66], (1 - step(13, lava, 0.8)) * 0.3 + (1 - step(24, lava, 0.8)) * 0.12);
+}
+
+const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic, volcano };
 
 // ---- Trees and other details ----
 
@@ -422,9 +472,21 @@ function decorateArctic(context: Context, length: number): void {
   plant(context, planted, length);
 }
 
-const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic };
+function decorateVolcano(context: Context): void {
+  for (const { x, y, chance, kind } of spots(25, 371)) {
+    if (chance > 0.36 || y < 12 || y > LANDSCAPE_LENGTH - 12 || fromLava(x, y) < 13 || nearPlateEdge(x, y) < glowWidth(x, y) + 6 || !isFree(VOLCANO_PLACES, x, y)) continue;
+    drawVolcanoDetail(context, x, y, kind, 0.7 + chance * 1.6);
+  }
+  drawVolcanoLandmarks(context, (y) => {
+    let x = lavaX(y);
+    for (let i = 0; i < 12; i++) x = lavaX(y) - lavaBend(x, y);
+    return x;
+  });
+}
 
-const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)' };
+const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic, volcano: decorateVolcano };
+
+const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)', volcano: 'rgb(40 24 92 / 0.12)' };
 
 // ---- Pictures ----
 
@@ -482,7 +544,7 @@ function createShimmer(): HTMLCanvasElement {
 }
 
 /** A heap of round puffs: white on the sunny side, blue below, with hard edges in between. */
-function createCloud(seed: number): HTMLCanvasElement {
+function createCloud(seed: number, [dark, middle, light]: readonly [string, string, string]): HTMLCanvasElement {
   const canvas = createCanvas(450, 285);
   const context = canvas.getContext('2d')!;
   context.scale(1.5, 1.5);
@@ -500,22 +562,23 @@ function createCloud(seed: number): HTMLCanvasElement {
       context.fill();
     }
   };
-  layer(0, 1, '#b4c8ea');
+  layer(0, 1, dark);
   context.globalCompositeOperation = 'source-atop';
-  layer(3.5, 0.94, '#dbe6f8');
-  layer(8, 0.8, '#ffffff');
+  layer(3.5, 0.94, middle);
+  layer(8, 0.8, light);
   return canvas;
 }
 
-let clouds: HTMLCanvasElement[] | undefined;
+const createClouds = (theme: Theme): HTMLCanvasElement[] =>
+  // Smoke above the volcano.
+  [101, 202, 303].map((seed) => createCloud(seed, theme === 'volcano' ? ['#3f3850', '#5c536d', '#7d728c'] : ['#b4c8ea', '#dbe6f8', '#ffffff']));
 const made = new Map<Theme, Scenery>();
 
 /** Takes a moment the first time, and is remembered after that. */
 export function getScenery(theme: Theme): Scenery {
   let scenery = made.get(theme);
   if (!scenery) {
-    clouds ??= [101, 202, 303].map(createCloud);
-    scenery = { ground: createGround(theme), clouds, ...(theme === 'ocean' && { shimmer: createShimmer() }) };
+    scenery = { ground: createGround(theme), clouds: createClouds(theme), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
     // A landscape takes megabytes, so only the last two are kept.
     if (made.size > 1) made.delete([...made.keys()][0]!);
     made.set(theme, scenery);

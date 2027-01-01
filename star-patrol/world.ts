@@ -25,12 +25,14 @@ export interface Enemy extends Place {
 export interface Shot extends Place { vx: number; vy: number }
 export interface Bullet extends Shot {
   radius: number;
-  /** A block of ice instead of a shot. */
-  isIce?: boolean;
+  /** A block of ice or a flame instead of a shot. */
+  look?: 'ice' | 'fire';
 }
 export interface Pickup extends Place { kind: PickupKind; time: number }
 /** A tentacle that comes down over the whole height, after a warning. */
 export interface Strike { x: number; time: number }
+/** A burning rock on its way to this place. */
+export interface Impact extends Place { time: number }
 export interface Boss extends Place {
   kind: BossKind;
   time: number;
@@ -42,6 +44,8 @@ export interface Boss extends Place {
   flash: number;
   /** How strong each block of ice around the fortress still is; they turn around it and stop shots. */
   ice?: number[];
+  /** Seconds until it breathes fire. */
+  charge?: number;
   /** Under the sand, on its way to the place where the ship was. */
   dive?: { time: number; x: number; y: number } | undefined;
 }
@@ -59,7 +63,7 @@ export interface Controls {
 /** What happened, for the sounds and effects. */
 export type GameEvent =
   | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' }
-  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown'; x: number; y: number }
+  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
 
@@ -70,12 +74,17 @@ export const START_LIVES = 3;
 export const STRIKE_WARNING = 1.1;
 export const STRIKE_SECONDS = 0.5;
 const STRIKE_HALF_WIDTH = 22;
+export const IMPACT_WARNING = 1.4;
+export const IMPACT_SIZE = 40;
+const IMPACT_SECONDS = 0.12;
 /** The steps of a dive, in seconds after its start: gone, up again at the ship, down again, back at the top. */
 export const DIVE = { gone: 0.6, rises: 1.9, leaves: 3, back: 3.7, ends: 4.2 };
 export const DIVE_SIZE = 58;
 const ICE_BLOCKS = 8;
 const ICE_HEALTH = 7;
 const ICE_SIZE = 27;
+/** A stream of fire that sweeps over two thirds of the screen, so the last third is safe. */
+const BREATH = { charge: 0.8, seconds: 1.9, flames: 36 };
 /** A wall of ice has this many blocks side by side, with an opening in it. */
 const WALL_BLOCKS = 11;
 const WALL_OPENING = 120;
@@ -93,6 +102,7 @@ export const BOSSES: Record<BossKind, { width: number; height: number; y: number
   kraken: { width: 62, height: 66, y: 135, points: 6000 },
   worm: { width: 54, height: 52, y: 140, points: 7000 },
   fortress: { width: 62, height: 58, y: 155, points: 8000 },
+  dragon: { width: 44, height: 64, y: 150, points: 9000 },
 };
 const DIFFICULTIES: Record<Difficulty, { speed: number; reload: number; health: number }> = {
   easy: { speed: 0.75, reload: 1.6, health: 0.8 },
@@ -119,6 +129,7 @@ const ATTACKS = {
   kraken: { calm: ['strike', 'ring', 'burst'], angry: ['strike', 'spiral', 'strike', 'ring', 'burst'] },
   worm: { calm: ['fan', 'dive', 'rain', 'burst'], angry: ['dive', 'spiral', 'rain', 'dive', 'fan'] },
   fortress: { calm: ['wall', 'burst', 'fan'], angry: ['wall', 'burst', 'spiral', 'wall', 'ring'] },
+  dragon: { calm: ['breath', 'meteors', 'fan'], angry: ['meteors', 'breath', 'burst', 'meteors', 'spiral'] },
 } as const;
 type Attack = (typeof ATTACKS)[BossKind]['calm' | 'angry'][number];
 
@@ -167,6 +178,7 @@ export class World {
   bullets: Bullet[] = [];
   pickups: Pickup[] = [];
   strikes: Strike[] = [];
+  impacts: Impact[] = [];
   boss: Boss | undefined;
   state: 'flying' | 'warning' | 'boss' | 'won' | 'lost' = 'flying';
   time = 0;
@@ -285,7 +297,8 @@ export class World {
     const boss = this.boss && bossUp(this.boss) > OUT_OF_REACH && this.touches(this.boss, BOSSES[this.boss.kind], SHIP_RADIUS, 0.8);
     const ice = this.boss && iceAround(this.boss).some((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < ICE_SIZE * 0.8 + SHIP_RADIUS);
     const strike = this.strikes.some((other) => other.time > STRIKE_WARNING && Math.abs(other.x - x) < STRIKE_HALF_WIDTH + SHIP_RADIUS / 2);
-    if (!bullet && !enemy && !boss && !ice && !strike) return;
+    const impact = this.impacts.some((other) => other.time > IMPACT_WARNING && Math.hypot(other.x - x, other.y - y) < IMPACT_SIZE + SHIP_RADIUS / 2);
+    if (!bullet && !enemy && !boss && !ice && !strike && !impact) return;
     if (enemy) this.damage(enemy, 10);
     // A fair chance to recover.
     this.bullets = [];
@@ -364,9 +377,9 @@ export class World {
     return enemy.path === 'ground' ? enemy.y > this.height + 40 : enemy.time > PATHS[enemy.path].seconds;
   }
 
-  private shoot({ x, y }: Place, angle: number, speed = 1, radius = 5): void {
+  private shoot({ x, y }: Place, angle: number, speed = 1, radius = 5, look?: Bullet['look']): void {
     const fast = BULLET_SPEED * speed * this.settings.speed;
-    this.bullets.push({ x, y, vx: Math.sin(angle) * fast, vy: Math.cos(angle) * fast, radius });
+    this.bullets.push({ x, y, vx: Math.sin(angle) * fast, vy: Math.cos(angle) * fast, radius, ...(look && { look }) });
   }
 
   /** Towards the ship; 0 is straight down. */
@@ -451,6 +464,12 @@ export class World {
       if (before <= STRIKE_WARNING && strike.time > STRIKE_WARNING) this.events.push({ type: 'strike' });
     }
     this.strikes = this.strikes.filter((strike) => strike.time < STRIKE_WARNING + STRIKE_SECONDS);
+    for (const impact of this.impacts) {
+      const before = impact.time;
+      impact.time += dt;
+      if (before <= IMPACT_WARNING && impact.time > IMPACT_WARNING) this.events.push({ type: 'impact', x: impact.x, y: impact.y });
+    }
+    this.impacts = this.impacts.filter((impact) => impact.time < IMPACT_WARNING + IMPACT_SECONDS);
 
     if (this.state === 'flying' && !this.arrivals.length && !this.enemies.some((enemy) => enemy.kind !== 'ground')) {
       this.enter('warning');
@@ -480,6 +499,7 @@ export class World {
   private moveBoss(boss: Boss, dt: number): void {
     boss.time += dt;
     boss.flash = Math.max(0, boss.flash - dt);
+    boss.charge = Math.max(0, (boss.charge ?? 0) - dt);
     const { y } = BOSSES[boss.kind];
     if (this.state === 'warning') {
       const part = Math.min(1, boss.time / BOSS_ENTERS);
@@ -490,7 +510,7 @@ export class World {
       }
       return;
     }
-    const sway = { bomber: 85, kraken: 45, worm: 75, fortress: 55 }[boss.kind];
+    const sway = { bomber: 85, kraken: 45, worm: 75, fortress: 55, dragon: 65 }[boss.kind];
     boss.x = WIDTH / 2 + Math.sin(boss.time * 0.55) * sway;
     boss.y = y + Math.sin(boss.time * 0.9) * 14;
     if (boss.dive) this.moveDive(boss, boss.dive, dt);
@@ -500,8 +520,10 @@ export class World {
     boss.nextAttack -= dt;
     if (boss.nextAttack > 0) return;
     const attacks: readonly Attack[] = ATTACKS[boss.kind][boss.angry ? 'angry' : 'calm'];
-    this.attack(boss, attacks[boss.attack++ % attacks.length]!);
-    boss.nextAttack = (boss.angry ? 1.25 : 1.7) * this.settings.reload + (boss.dive ? DIVE.ends : 0);
+    const attack = attacks[boss.attack++ % attacks.length]!;
+    this.attack(boss, attack);
+    const takes = attack === 'dive' ? DIVE.ends : attack === 'breath' ? BREATH.charge + BREATH.seconds * (boss.angry ? 2 : 1) : 0;
+    boss.nextAttack = (boss.angry ? 1.25 : 1.7) * this.settings.reload + takes;
   }
 
   private moveDive(boss: Boss, dive: NonNullable<Boss['dive']>, dt: number): void {
@@ -554,6 +576,24 @@ export class World {
         const middle = opening;
         later(i * 1.5, () => this.dropWall(middle));
       }
+    } else if (attack === 'breath') {
+      boss.charge = BREATH.charge;
+      const side = this.random() < 0.5 ? -1 : 1;
+      for (let sweep = 0; sweep < (boss.angry ? 2 : 1); sweep++) {
+        const start = BREATH.charge + sweep * BREATH.seconds;
+        const from = sweep ? -side : side;
+        later(start, () => this.events.push({ type: 'strike' }));
+        for (let i = 0; i < BREATH.flames; i++) {
+          later(start + i * 0.034, () => this.shoot({ x: boss.x, y: boss.y + 72 }, from * (0.6 - (i / BREATH.flames) * 0.7), 1.45, 9, 'fire'));
+        }
+      }
+    } else if (attack === 'meteors') {
+      // Every second one where the ship is at that moment, the others elsewhere.
+      for (let i = 0; i < (boss.angry ? 9 : 6); i++) {
+        later(i * 0.26, () => this.impacts.push(i % 2
+          ? { x: 30 + this.random() * (WIDTH - 60), y: this.height - 60 - this.random() * 330, time: 0 }
+          : { x: this.ship.x, y: this.ship.y, time: 0 }));
+      }
     } else if (attack === 'dive') {
       boss.dive = { time: 0, x: boss.x, y: boss.y };
       later(0, () => this.events.push({ type: 'strike' }));
@@ -571,7 +611,7 @@ export class World {
     for (let i = 0; i < WALL_BLOCKS; i++) {
       const x = ((i + 0.5) * WIDTH) / WALL_BLOCKS;
       if (Math.abs(x - opening) < WALL_OPENING / 2) continue;
-      this.bullets.push({ x, y: -25 - (i % 2) * 7, vx: 0, vy: BULLET_SPEED * 0.85 * this.settings.speed, radius: 15, isIce: true });
+      this.bullets.push({ x, y: -25 - (i % 2) * 7, vx: 0, vy: BULLET_SPEED * 0.85 * this.settings.speed, radius: 15, look: 'ice' });
     }
   }
 
@@ -592,6 +632,7 @@ export class World {
     this.planned = [];
     this.bullets = [];
     this.strikes = [];
+    this.impacts = [];
     this.enemies = [];
     this.enter('won');
   }

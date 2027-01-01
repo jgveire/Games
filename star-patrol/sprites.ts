@@ -544,6 +544,117 @@ function drawSnowcat(context: Context): void {
   vents(context, 4, 14, 3.4, 4.4, '#ffa22b', 2);
 }
 
+// ---- Volcano ----
+
+function drawBat(context: Context): void {
+  const red = '#e4553a';
+  boosters(context, 3.2, 4, 15, 2.2, DARK, '#ffb04a');
+  pair(context, [[3, -6], [9, -13], [18, -12], [23, -1], [20.5, 9], [16.6, 4.6], [13.4, 12], [9.4, 6.4], [4, 10]], red, 1.5);
+  paint(context, [[6, -5], [10, -9], [14.4, 7.4], [13, 9], [9.8, 4.6]], '#a82c36');
+  panels(context, [[[9, -12], [13.4, 11]], [[9, -12], [20.5, 8]]], 0.8);
+  pair(context, [[1.4, -13], [3.4, -20], [6, -13], [4.6, -9]], '#a82c36', 0.9, 0.9);
+  plate(context, [[0, -16], [3.6, -13], [5.4, -4], [4, 8], [0, 12]], '#f0dfc4', 1.5);
+  plate(context, [[0, 1], [2.4, 2], [1.8, 8], [0, 10]], '#a82c36', 0.8, 0.8);
+  cockpit(context, -12, -2, 2.6);
+}
+
+function drawPhoenix(context: Context): void {
+  const teal = '#1a9fa6';
+  // Long feathers behind it.
+  for (const [x, length, color] of [[7, 21, '#ee7430'], [3.4, 27, '#f5a03c']] as const) pair(context, [[x - 2.6, 7], [x + 1.4, 7], [x + 3.4, length - 5], [x + 1, length], [x - 1.6, length - 5]], color, 1.1, 0.9);
+  guns(context, 5.6, -21, -5, 1.3);
+  plate(context, [[0, -18], [5.4, -14], [9, -4], [7.4, 8], [3.6, 14], [0, 16]], teal, 1.8);
+  pair(context, [[4.4, -6], [9, -7], [11.6, 0], [8.6, 8], [4.6, 5]], WHITE, 1.3);
+  plate(context, [[0, -25], [2.4, -19], [0, -15]], '#ee7430', 0.8, 0.9);
+  vents(context, 2.2, 6, 2, 4.6, '#ffa22b', 2);
+  cockpit(context, -15.5, -4, 3.4);
+}
+
+/** A wing of loose feathers, with its hinge in the middle. */
+function drawFeathers(context: Context): void {
+  for (let i = 0; i < 5; i++) {
+    const angle = -1.05 + i * 0.3;
+    const length = 21 + i * 3.6;
+    armor(context, shape(turned([[2, -3.2], [length * 0.7, -4], [length, 0], [length * 0.7, 3.4], [2, 3]], angle)), i % 2 ? '#23b3b0' : '#1a9fa6', 1.2, 0.9);
+    armor(context, shape(turned([[length * 0.7, -4], [length, 0], [length * 0.7, 3.4], [length * 0.62, 0]], angle)), '#ee7430', 0.9, 0.8);
+  }
+  armor(context, shape([[-3, -4], [10, -6], [21, -1], [20, 4], [6, 5], [-3, 4]]), WHITE, 1.3, 1);
+}
+
+function drawTurtle(context: Context): void {
+  const blue = '#3d64a6';
+  const light = '#6c98d2';
+  boosters(context, 13, 24, 42, 5.4, DARK, '#ffb04a');
+  // The head comes out of the shell.
+  plate(context, [[0, -50], [7, -47], [11, -37], [9, -24], [0, -22]], '#d8b27a', 2, 1.2);
+  plate(context, [[0, -50], [7, -47], [8.6, -43], [0, -41]], '#a8743f', 1.1, 0.9);
+  cockpit(context, -43, -28, 4.2);
+  // Glowing seams between the plates of the shell.
+  plate(context, [[0, -31], [18, -29], [37, -17], [46, 0], [39, 19], [22, 30], [0, 33]], '#ff8f2e', 1.4, 1.4);
+  pair(context, [[1.4, -28.6], [17, -26.6], [27.6, -19], [15, -11.6], [1.4, -18.4]], blue, 1.9, 1);
+  pair(context, [[29.6, -18], [36, -14.6], [43.6, 0], [37, 16.8], [32, 11], [16.8, 8], [16.8, -9.4]], light, 2, 1);
+  pair(context, [[1.4, 18], [15, 10.6], [30, 13.4], [35, 19], [21.4, 27.6], [1.4, 30.4]], blue, 1.9, 1);
+  plate(context, [[0, -16], [13.6, -9], [13.6, 8.4], [0, 15.6]], light, 2.2, 1);
+  plate(context, [[0, -8], [6.4, -4.4], [6.4, 4], [0, 7.6]], blue, 1.3, 0.9);
+  panels(context, [[[27, -14], [30, 9]], [[16, -25], [13, -13]], [[18, 27], [16, 12]]]);
+}
+
+const drawPaddle = (context: Context): void => {
+  armor(context, shape([[-5, -6], [12, -9], [27, -4], [32, 4], [24, 8], [8, 8], [-5, 6]]), '#d8b27a', 1.9, 1.1);
+  armor(context, shape([[17, -7.4], [27, -4], [32, 4], [24, 8], [19, 3]]), '#a8743f', 1.2, 0.9);
+};
+
+function drawDriller(context: Context): void {
+  const ochre = '#e2a233';
+  pair(context, [[7, -17], [15, -17], [17, -14], [17, 18], [15, 21], [7, 21]], '#272c42', 1.4);
+  context.strokeStyle = '#717a98';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let y = -14; y < 20; y += 3.6) for (const side of [-1, 1]) {
+    context.moveTo(side * 11.5, y);
+    context.lineTo(side * 16, y);
+  }
+  context.stroke();
+  plate(context, [[0, -21], [9, -20], [11, -13], [11, 15], [7, 22], [0, 23]], ochre, 1.9);
+  plate(context, [[0, -21], [9, -20], [10.4, -15], [0, -14]], DARK, 1.1);
+  // Warning stripes.
+  for (const x of [-7, -2, 3]) {
+    context.fillStyle = '#272c42';
+    context.fill(shape([[x, 15], [x + 2.4, 15], [x + 4.6, 11], [x + 2.2, 11]]));
+  }
+  panels(context, [[[0, 10.4], [11, 10.4]], [[0, 15.6], [10.6, 15.6]]]);
+  vents(context, 4, 17, 3, 3.4, '#ffa22b', 2);
+}
+
+/** The grooves move a little in every step, so the drill seems to turn. */
+const drawDrill = (part: number) => (context: Context): void => {
+  const cone = shape(both([[0, -13], [3.4, -4], [7, 7], [0, 9]]));
+  armor(context, cone, '#aeb8cc', 1.4, 1.1);
+  context.save();
+  context.clip(cone);
+  context.strokeStyle = '#4c5670';
+  context.lineWidth = 1.7;
+  for (let i = -2; i < 5; i++) {
+    context.beginPath();
+    context.moveTo(-8, (i + part) * 5.4 + 3);
+    context.lineTo(8, (i + part) * 5.4 - 3);
+    context.stroke();
+  }
+  context.restore();
+  context.strokeStyle = INK;
+  context.stroke(cone);
+};
+
+/** A burning rock. */
+function drawMeteor(context: Context): void {
+  const edge = [[-4, -17], [9, -15], [16, -4], [14, 9], [4, 17], [-9, 14], [-17, 4], [-14, -9]] as const;
+  armor(context, shape(edge), '#6a4a58', 3.4, 1.4);
+  context.strokeStyle = '#ffb04a';
+  context.lineWidth = 2;
+  context.lineCap = 'round';
+  context.stroke(new Path2D('M-11-8-4-3-7 6-2 11M-4-3 4-6 10-1M4-6 3-12'));
+}
+
 // ---- Bosses ----
 
 function drawBossBomber(context: Context): void {
@@ -722,6 +833,67 @@ function drawCannon(context: Context): void {
   armor(context, oval(0, 3, 4.6), '#a23d3a', 1.2, 0.9);
 }
 
+function drawDragon(context: Context): void {
+  const red = '#b8283e';
+  const dark = '#7a1a38';
+  const orange = '#ee7a3a';
+  const ivory = '#f4ead6';
+  // Hind legs with claws, folded against the body.
+  pair(context, [[16, -44], [30, -42], [38, -28], [30, -22], [18, -26]], dark, 2, 1.2);
+  pair(context, [[31, -33], [39, -31], [37, -16], [33, -11], [29, -22]], red, 1.6, 1.1);
+  for (const x of [31, 35]) pair(context, [[x - 1.6, -16], [x + 1.6, -16], [x, -6]], ivory, 0.8, 0.8);
+  // The body, with plates over its back.
+  plate(context, [[0, -62], [13, -58], [22, -42], [27, -20], [23, 4], [13, 20], [0, 24]], red, 3, 1.4);
+  vents(context, 19, -32, 6, 13, '#ffb52b', 4);
+  pair(context, [[14, -18], [27, -24], [35, -12], [32, 2], [20, 8]], dark, 2.4, 1.3);
+  pair(context, [[18, -14], [26, -18], [31, -10], [28, -3], [20, 0]], orange, 1.6, 1);
+  for (const [y, width] of [[-52, 8], [-38, 11], [-23, 12.5], [-8, 12], [6, 10]] as const) {
+    plate(context, [[0, y - 9], [width * 0.8, y - 7], [width, y + 2], [0, y + 9]], orange, 1.9, 1.1);
+  }
+  // Neck and head.
+  plate(context, [[0, 12], [10, 13], [12, 26], [11, 38], [0, 40]], red, 2.2, 1.3);
+  plate(context, [[0, 15], [5, 16], [6, 24], [0, 28]], orange, 1.3, 0.9);
+  pair(context, [[10, 42], [17, 35], [25, 20], [25, 4], [31, 16], [30, 31], [22, 45], [14, 49]], ivory, 2.2, 1.2);
+  pair(context, [[14, 48], [25, 44], [33, 47], [25, 53], [29, 58], [18, 59]], dark, 1.5, 1.1);
+  plate(context, [[0, 36], [11, 38], [19, 49], [17, 61], [11, 70], [10, 82], [5, 88], [0, 89]], red, 2.6, 1.4);
+  pair(context, [[5, 41], [12, 41], [18, 50], [15.6, 58], [8, 54]], dark, 1.5, 1);
+  plate(context, [[0, 63], [6, 65], [6.4, 78], [0, 83]], orange, 1.5, 1);
+  context.fillStyle = INK;
+  for (const side of [-1, 1]) context.fill(oval(side * 6.6, 82, 1.5, 2.2));
+  // Teeth along the jaw.
+  for (const [x, y] of [[13.4, 66], [11.4, 72], [11, 78]] as const) pair(context, [[x - 1.6, y - 2], [x + 2.6, y], [x - 1.6, y + 2]], ivory, 0.5, 0.7);
+  canopy(context, [[0, 43], [4, 44], [7, 51], [4, 62], [0, 64]], '#3d4a68', '#07080d');
+  panels(context, [[[0, 36], [0, 43]], [[6, 65], [11, 70]]], 0.8);
+}
+
+/** A wing with long fingers and skin between them; its hinge is in the middle. */
+function drawDragonWing(context: Context): void {
+  const bone = '#8c1f3c';
+  const skin = shape([[-6, 8], [24, 22], [54, 30], [98, 24], [136, -6], [114, -14], [110, -48], [86, -34], [72, -66], [50, -40], [30, -58], [18, -32], [-6, -24]]);
+  armor(context, skin, '#ee7a3a', 3, 1.4);
+  context.save();
+  context.clip(skin);
+  // Darker towards the body, with a hard edge.
+  context.fillStyle = '#d2532f';
+  context.fill(shape([[-10, 10], [54, 30], [70, -2], [48, -22], [20, -24], [-10, -30]]));
+  context.restore();
+  for (const [x, y] of [[110, -48], [72, -66], [30, -58]] as const) {
+    const length = Math.hypot(x - 54, y - 27);
+    const [side, along] = [(-(y - 27) / length) * 3.2, ((x - 54) / length) * 3.2];
+    armor(context, shape([[54 + side, 27 + along], [x, y], [54 - side, 27 - along]]), bone, 1.1, 1);
+  }
+  armor(context, shape([[50, 22], [98, 16], [136, -6], [100, 27], [54, 34]]), bone, 1.8, 1.2);
+  armor(context, shape([[-8, -4], [22, 9], [52, 20], [57, 30], [48, 35], [18, 24], [-8, 13]]), '#b8283e', 2.4, 1.3);
+  armor(context, oval(53, 27, 7), '#7a1a38', 1.7, 1.1);
+  armor(context, shape([[50, 32], [57, 32], [58, 46]]), '#f4ead6', 1, 0.9);
+}
+
+function drawDragonTail(context: Context): void {
+  pair(context, [[6, -5], [16, -10], [13, 3], [7, 7]], '#7a1a38', 1.1, 1);
+  plate(context, [[0, -11], [8, -8], [10, 2], [6, 10], [0, 11]], '#b8283e', 1.9, 1.2);
+  plate(context, [[0, -9], [4, -6], [4.6, 2], [0, 7]], '#ee7a3a', 1.1, 0.9);
+}
+
 // ---- Pick-ups ----
 
 const PICKUPS: Record<PickupKind, { color: string; sign: string }> = {
@@ -800,6 +972,7 @@ const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [nu
   ocean: { light: [50, 50, drawManta], medium: [60, 48, drawDiver], heavy: [128, 72, drawCatamaran], ground: [28, 56, drawBoat] },
   desert: { light: [46, 46, drawScarab], medium: [34, 62, drawDragonfly], heavy: [128, 80, drawScorpion], ground: [38, 50, drawRover] },
   arctic: { light: [26, 54, drawPenguin], medium: [30, 46, drawFlakeHull], heavy: [116, 128, drawMammoth], ground: [40, 58, drawSnowcat] },
+  volcano: { light: [50, 44, drawBat], medium: [34, 60, drawPhoenix], heavy: [100, 106, drawTurtle], ground: [40, 50, drawDriller] },
 };
 
 type Draw = (context: Context) => void;
@@ -809,6 +982,7 @@ const BOSS_SPRITES: Record<BossKind, [width: number, height: number, draw: Draw,
   kraken: [132, 164, drawKraken],
   worm: [146, 146, drawWormHead],
   fortress: [168, 168, drawFortress],
+  dragon: [84, 184, drawDragon],
 };
 /** What moves on its own, and is only needed in some levels. */
 const PARTS = {
@@ -829,6 +1003,14 @@ const PARTS = {
   crackedIce: [68, 34, drawIceBlock(true)],
   icicle: [40, 44, drawIcicle],
   cannon: [28, 60, drawCannon, true],
+  feathers: [80, 72, drawFeathers],
+  paddle: [70, 24, drawPaddle],
+  drill: [18, 30, drawDrill(0), true],
+  drill2: [18, 30, drawDrill(1 / 3), true],
+  drill3: [18, 30, drawDrill(2 / 3), true],
+  meteor: [40, 40, drawMeteor],
+  dragonWing: [280, 140, drawDragonWing],
+  dragonTail: [36, 26, drawDragonTail],
 } as const satisfies Record<string, readonly [width: number, height: number, draw: Draw, isTurned?: boolean]>;
 
 /** Also for the explanation on the page. */
@@ -871,6 +1053,7 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
     foam: glow(32, 1, '225 245 248', 0.1),
     dust: glow(64, 1, '214 168 112', 0),
     snow: glow(64, 1, '240 249 255', 0.1),
+    ash: glow(64, 1, '176 164 178', 0),
     smoke: glow(64, 1, '52 48 50', 0),
     flash: glow(64, scale, '255 225 170', 0.35),
   };

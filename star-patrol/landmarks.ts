@@ -939,3 +939,200 @@ export function drawArcticLandmarks(context: Context): void {
 
 /** A block of ice that sticks out of the snow. */
 export const drawArcticDetail = (context: Context, x: number, y: number, kind: number, size: number): void => peak(context, x, y, 3 * size, kind * 6, kind < 0.6 ? CRYSTAL : SNOW, 6);
+
+// ---- Volcano ----
+
+const BASALT: Shades = ['#a497b6', '#7f7394', '#564b70', '#3d3456'];
+const GLASS: Shades = ['#d9c6ff', '#8d72d0', '#4c3a86', '#2f2460'];
+const LAVA = ['#a8323a', '#ee6a34', '#ffb04c', '#ffe79a'] as const;
+
+/** A round shape with an uneven edge. */
+function blob(context: Context, x: number, y: number, size: number, turn: number, color: string, uneven = 0.1): void {
+  area(context, Array.from({ length: 28 }, (_, i) => {
+    const angle = (i * Math.PI) / 14;
+    const away = size * (1 - uneven + uneven * Math.sin(angle * 3 + turn) * 0.6 + uneven * Math.sin(angle * 5 + turn * 2) * 0.4);
+    return [x + Math.cos(angle) * away, y + Math.sin(angle) * away] as const;
+  }), color);
+}
+
+/** A hole with lava in it, in steps from red to almost white. */
+function lavaPool(context: Context, x: number, y: number, size: number, turn: number): void {
+  LAVA.forEach((color, i) => blob(context, x + i * size * 0.03, y + i * size * 0.03, size * [1, 0.86, 0.62, 0.3][i]!, turn + i, color));
+}
+
+function smoke(context: Context, x: number, y: number, size: number): void {
+  for (const [color, shift, part] of [['rgb(58 50 74 / 0.75)', 0, 1], ['rgb(122 110 136 / 0.8)', -0.18, 0.8], ['rgb(170 158 180 / 0.75)', -0.34, 0.5]] as const) {
+    for (let i = 0; i < 5; i++) {
+      const away = i * size * 0.85;
+      const width = size * (0.5 + i * 0.16);
+      disc(context, x + away + shift * width, y - away * 0.55 + Math.sin(i * 2.2) * size * 0.25 + shift * width, width * part, color);
+    }
+  }
+}
+
+function crater(context: Context, middleOfLava: (y: number) => number): void {
+  const { x, y } = LANDMARKS.volcano.crater;
+  peak(context, x + 6, y + 6, 84, 0.3, BASALT, 17, 92);
+  // Ribs of old lava along the slopes.
+  for (let i = 0; i < 13; i++) {
+    const angle = i * 0.483 + 0.2;
+    const at = (away: number, turn = 0): readonly [number, number] => [x + Math.cos(angle + turn) * away, y + Math.sin(angle + turn) * away];
+    line(context, [at(40), at(56, 0.06), at(68 + (i % 3) * 5, -0.02)], 3.4 - (i % 2), i % 3 ? 'rgb(46 38 68 / 0.65)' : 'rgb(190 176 204 / 0.4)');
+  }
+  // It flows over the edge, down to the river.
+  const end = y + 34;
+  for (const [width, color, reach] of [[15, '#5c2440', 24], [10.5, LAVA[1], 10], [6, LAVA[2], 5], [2, LAVA[3], 2]] as const) {
+    line(context, [[x - 20, y + 6], [x - 44, y + 12], [x - 66, y + 4], [x - 92, y + 20], [middleOfLava(end) + reach, end]], width, color);
+  }
+  blob(context, x, y, 43, 1, '#b8abc8');
+  blob(context, x + 2, y + 2, 39, 1.2, '#4a3f62');
+  blob(context, x + 4, y + 4, 34, 1.5, '#2e2544');
+  lavaPool(context, x + 3, y + 4, 29, 2);
+  for (const [dx, dy, size] of [[-9, 10, 4], [12, -8, 5], [14, 13, 3]] as const) blob(context, x + dx, y + dy, size, dx, '#5c2c44', 0.2);
+  line(context, [[x - 20, y + 6], [x - 42, y + 11]], 9, LAVA[2]);
+  smoke(context, x + 20, y - 26, 20);
+}
+
+/** Lava becomes steel here. */
+function forge(context: Context, middleOfLava: (y: number) => number): void {
+  const { x, y } = LANDMARKS.volcano.forge;
+  // A channel from the river to the furnace.
+  for (const [width, color, reach] of [[11, '#3a3350', 27], [6, LAVA[1], 10], [2.6, LAVA[3], 4]] as const) line(context, [[x + 18, y + 4], [x + 60, y + 4], [x + 84, y - 8], [middleOfLava(y - 8) - reach, y - 8]], width, color);
+  block(context, x - 2, y, 76, 74, 0, '#6c6384', 3);
+  for (const shift of [-24, 0, 24]) line(context, [[x - 38, y + shift], [x + 34, y + shift]], 0.8, 'rgb(40 32 62 / 0.6)');
+  house(context, x - 22, y - 16, 24, 36, 0, ['#b4bdd0', '#77809e'], 8);
+  house(context, x + 8, y - 22, 20, 24, 0, ['#e48a4c', '#a5503c'], 8);
+  house(context, x - 18, y + 24, 30, 17, 0, ['#b4bdd0', '#77809e'], 6);
+  disc(context, x + 21, y + 11, 16, SHADOW);
+  disc(context, x + 17, y + 5, 15, '#4d4564');
+  disc(context, x + 17, y + 5, 12.6, '#8d84a4');
+  disc(context, x + 17, y + 5, 9.6, '#3a3350');
+  lavaPool(context, x + 17, y + 5, 8.6, 1);
+  for (let i = 0; i < 3; i++) {
+    const [cx, cy] = [x - 30 + i * 11, y - 34 + (i % 2) * 5];
+    line(context, [[cx, cy], [cx + 11, cy + 12]], 7, SHADOW);
+    disc(context, cx, cy, 4.8, '#c9cede');
+    disc(context, cx, cy, 2.9, '#2e2544');
+    smoke(context, cx + 3, cy - 3, 8);
+  }
+  // Bars of steel, some still hot.
+  for (let i = 0; i < 5; i++) {
+    context.fillStyle = i > 2 ? LAVA[2] : '#dfe4ee';
+    context.fillRect(x + 8 + i * 5, y + 27, 3.4, 13);
+  }
+}
+
+/** Where the small dragons come from. */
+function nest(context: Context): void {
+  const { x, y } = LANDMARKS.volcano.nest;
+  blob(context, x + 6, y + 7, 40, 2, SHADOW);
+  blob(context, x, y, 39, 1, '#4a3a4c');
+  for (let i = 0; i < 46; i++) {
+    const angle = i * 2.4;
+    const away = 27 + ((i * 7) % 10);
+    at(context, x + Math.cos(angle) * away, y + Math.sin(angle) * away, angle + 1.4 + Math.sin(i * 3) * 0.35, () =>
+      line(context, [[-10, 0], [2, 1.4], [11, -1]], 2.6, ['#6d5350', '#94715e', '#b99070', '#54404a'][i % 4]!));
+  }
+  blob(context, x, y, 24, 3, '#3a2c40');
+  blob(context, x + 1, y + 1, 21, 3, '#5d4650');
+  for (const [dx, dy, angle, color, light] of [[-9, -6, -0.4, '#2c9aa0', '#8fe6da'], [9, -8, 0.5, '#d2553c', '#ffb18a'], [-4, 10, 0.2, '#8a5cc4', '#d4b6f5'], [12, 8, 1, '#2c9aa0', '#8fe6da']] as const) {
+    at(context, x + dx, y + dy, angle, () => {
+      context.scale(1, 1.32);
+      disc(context, 2, 1.6, 6.6, SHADOW);
+      disc(context, 0, 0, 6.4, color);
+      disc(context, -1.6, -1.6, 3.9, light);
+      for (const [sx, sy] of [[2.6, 2], [-2.6, 3], [3, -2.4]] as const) disc(context, sx, sy, 0.9, 'rgb(40 26 60 / 0.45)');
+    });
+  }
+}
+
+/** Hot water, with another color at every temperature. */
+function springs(context: Context): void {
+  const { x, y } = LANDMARKS.volcano.springs;
+  const colors = ['#8a3f4a', '#cf6a3c', '#eeb04c', '#b9cf6a', '#4cc4b0', '#2f8fc4', '#1f5fa0'];
+  for (const [dx, dy, size, turn] of [[-6, -10, 36, 1], [22, 28, 18, 3], [-28, 32, 13, 5]] as const) {
+    colors.forEach((color, i) => blob(context, x + dx, y + dy, size * (1 - i * 0.125), turn + i * 0.25, color, 0.14));
+    for (let i = 0; i < 4; i++) disc(context, x + dx - size * 0.2 + i * size * 0.16, y + dy - size * 0.1 - (i % 2) * size * 0.16, size * (0.14 - i * 0.015), 'rgb(240 250 255 / 0.5)');
+  }
+}
+
+/** A temple of black glass, in a square of lava. */
+function lavaTemple(context: Context): void {
+  const { x, y } = LANDMARKS.volcano.temple;
+  block(context, x, y, 92, 88, 0, '#6c6384', 4);
+  for (const [size, color] of [[84, '#3a3350'], [80, LAVA[1]], [75, LAVA[2]]] as const) {
+    context.fillStyle = color;
+    context.fillRect(x - size / 2, y - size / 2 + 1, size, size - 4);
+  }
+  for (const [size, color, height] of [[64, '#4c4270', 6], [50, '#5d5186', 5], [36, '#71639c', 5], [22, '#8a7ab6', 4]] as const) block(context, x, y, size, size, 0, color, height);
+  // Stairs over the lava, up to the fire.
+  block(context, x, y + 31, 15, 30, 0, '#a79bc4', 2);
+  for (let i = 0; i < 7; i++) line(context, [[x - 7, y + 19 + i * 4], [x + 7, y + 19 + i * 4]], 0.9, 'rgb(40 32 62 / 0.6)');
+  disc(context, x, y, 8, '#2e2544');
+  lavaPool(context, x, y, 6.6, 2);
+  for (const [dx, dy] of [[-38, -37], [38, -37], [-38, 36], [38, 36]] as const) {
+    tower(context, x + dx, y + dy, 6.4, 9, ['#8d72d0', '#4c3a86']);
+    disc(context, x + dx, y + dy, 2.6, LAVA[2]);
+  }
+}
+
+function obsidian(context: Context): void {
+  const { x, y } = LANDMARKS.volcano.obsidian;
+  for (const [dx, dy, size, turn] of [[-26, -20, 12, 0], [18, -28, 14, 1], [-6, -4, 25, 2], [26, 6, 14, 3], [-28, 20, 15, 4], [6, 28, 16, 5]] as const) {
+    peak(context, x + dx, y + dy, size, turn, GLASS, 6, size * 1.5);
+  }
+}
+
+/** Small volcanoes that are still growing. */
+function cones(context: Context): void {
+  const { x, y } = LANDMARKS.volcano.cones;
+  for (const [dx, dy, size, turn] of [[-30, -28, 19, 0], [22, -26, 24, 1], [-16, 14, 29, 2], [30, 24, 20, 3]] as const) {
+    peak(context, x + dx, y + dy, size, turn, BASALT, 11);
+    blob(context, x + dx - 1, y + dy - 1, size * 0.42, turn, '#2e2544');
+    lavaPool(context, x + dx - 1, y + dy - 1, size * 0.34, turn);
+    if (turn % 2) smoke(context, x + dx + 2, y + dy - 4, size * 0.45);
+  }
+}
+
+/** A steel bridge over the lava. */
+function steelBridge(context: Context, x: number, y: number): void {
+  context.fillStyle = SHADOW;
+  context.fillRect(x - 36, y + 4, 76, 13);
+  for (const [top, height, color] of [[-7, 14, '#3a3350'], [-5.5, 11, '#a9b3c8'], [-3.5, 7, '#727d9b']] as const) {
+    context.fillStyle = color;
+    context.fillRect(x - 38, y + top, 76, height);
+  }
+  for (let i = -32; i <= 32; i += 8) line(context, [[x + i, y - 5], [x + i, y + 5]], 1, '#3a3350');
+}
+
+export function drawVolcanoLandmarks(context: Context, middleOfLava: (y: number) => number): void {
+  crater(context, middleOfLava);
+  forge(context, middleOfLava);
+  nest(context);
+  springs(context);
+  lavaTemple(context);
+  obsidian(context);
+  cones(context);
+  for (const y of [586, 905]) steelBridge(context, middleOfLava(y), y);
+}
+
+/** A rock, a burnt tree or a small hole with lava. */
+export function drawVolcanoDetail(context: Context, x: number, y: number, kind: number, size: number): void {
+  if (kind < 0.62) {
+    peak(context, x, y, 4.6 * size, kind * 12, BASALT, 6);
+  } else if (kind < 0.78) {
+    const turn = kind * 20;
+    for (const [shift, color, width] of [[2, SHADOW, 1.5], [0, '#2b2238', 1.4]] as const) {
+      // A fallen trunk with what is left of its branches.
+      const along = (away: number, aside = 0): readonly [number, number] =>
+        [x + shift + (Math.cos(turn) * away - Math.sin(turn) * aside) * size, y + shift + (Math.sin(turn) * away + Math.cos(turn) * aside) * size];
+      line(context, [along(-9), along(0, 0.8), along(8)], width * 2, color);
+      for (const [from, to, aside] of [[-2, 3, 5.5], [1, 6, -5], [5, 9, 3.4]] as const) line(context, [along(from), along(to, aside)], width, color);
+    }
+  } else {
+    blob(context, x, y, 6.4 * size, kind * 9, '#9184a4');
+    blob(context, x + 0.6, y + 0.6, 4.8 * size, kind * 9, '#3a3050');
+    blob(context, x + 0.8, y + 0.8, 3.2 * size, kind * 9, LAVA[1]);
+    blob(context, x + 0.9, y + 0.9, 1.7 * size, kind * 9, LAVA[3]);
+  }
+}

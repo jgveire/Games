@@ -2,8 +2,8 @@
 
 export type Kind = 'light' | 'medium' | 'heavy' | 'ground';
 export type PickupKind = 'power' | 'shield';
-export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic';
-export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress';
+export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano';
+export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon';
 export type Point = readonly [x: number, y: number];
 
 export interface Wave {
@@ -41,6 +41,8 @@ export const PATHS = {
   whirl: { seconds: 9, points: [[1.12, 0.08], [0.5, 0.06], [0.14, 0.23], [0.5, 0.4], [0.86, 0.23], [0.5, 0.08], [0.14, 0.26], [0.5, 0.44], [1.15, 0.5]] },
   // Slides from side to side all the way down, like on ice.
   slide: { seconds: 7, points: [[0.9, -0.1], [0.78, 0.1], [0.18, 0.2], [0.14, 0.34], [0.82, 0.48], [0.84, 0.64], [0.3, 1.12]] },
+  // Dives at the ship, turns around and climbs away.
+  swoop: { seconds: 5.5, points: [[0.15, -0.1], [0.18, 0.2], [0.34, 0.52], [0.56, 0.58], [0.72, 0.36], [0.8, 0.1], [0.84, -0.15]] },
   // Comes in, stays for a while and leaves.
   hover: { seconds: 11, points: [[0.28, -0.12], [0.28, 0.18], [0.34, 0.22], [0.24, 0.2], [0.32, 0.23], [0.28, 0.2], [0.2, -0.15]] },
   hoverMiddle: { seconds: 13, points: [[0.5, -0.15], [0.5, 0.16], [0.36, 0.2], [0.64, 0.2], [0.36, 0.22], [0.5, 0.2], [0.5, -0.18]] },
@@ -50,6 +52,9 @@ export const PATHS = {
 
 /** The middle of the river. */
 export const riverX = (y: number): number => 200 + 105 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 2);
+
+/** The middle of the lava: on the other side of whatever stands in the landscape. */
+export const lavaX = (y: number): number => 200 - 60 * Math.cos(((y - 150) / (LANDSCAPE_LENGTH / 2)) * Math.PI * 2);
 
 /** Something round in the landscape. */
 export interface Place { readonly x: number; readonly y: number; readonly size: number }
@@ -76,6 +81,10 @@ export const LANDMARKS = {
     station: { x: 304, y: 120, size: 52 }, igloos: { x: 84, y: 318, size: 44 }, ship: { x: 342, y: 372, size: 84 }, frozen: { x: 92, y: 540, size: 40 },
     crystals: { x: 312, y: 628, size: 44 }, whales: { x: 52, y: 775, size: 82 }, palace: { x: 298, y: 905, size: 54 }, peaks: { x: 92, y: 1060, size: 62 },
   },
+  volcano: {
+    crater: { x: 312, y: 150, size: 84 }, forge: { x: 76, y: 382, size: 48 }, nest: { x: 82, y: 522, size: 42 }, springs: { x: 322, y: 690, size: 48 },
+    temple: { x: 318, y: 822, size: 48 }, obsidian: { x: 76, y: 980, size: 44 }, cones: { x: 84, y: 1112, size: 50 },
+  },
 } as const satisfies Record<Theme, Record<string, Place>>;
 
 /** How far a place is from the middle of something: 1 is about the edge. */
@@ -86,12 +95,13 @@ export function awayFrom(place: Place, x: number, y: number): number {
 
 /** How far the river reaches from its middle, with all its bends. */
 const RIVER_REACH = 46;
+const LAVA_REACH = 42;
 
-/** Where a tank stays out of the river and off the buildings, or a boat off the islands. */
+/** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. */
 export function groundX(theme: Theme, y: number): number {
   const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
   const space = (x: number): number =>
-    Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : Infinity, ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
+    Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : theme === 'volcano' ? Math.abs(x - lavaX(y)) - LAVA_REACH : Infinity, ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
   return [60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].reduce((best, x) => (space(x) > space(best) ? x : best));
 }
 
@@ -215,5 +225,39 @@ const ARCTIC: Level = {
   ],
 };
 
+const VOLCANO: Level = {
+  theme: 'volcano',
+  boss: 'dragon',
+  bossHealth: 330,
+  waves: [
+    { at: 2, kind: 'light', path: 'swoop', count: 6, gap: 0.4 },
+    { at: 6, kind: 'light', path: 'swoop', count: 6, gap: 0.4, mirror: true, drop: 'power' },
+    { at: 10, kind: 'ground', path: 'ground', count: 4, gap: 1.6 },
+    { at: 12, kind: 'medium', path: 'hover', count: 1 },
+    { at: 12.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 17, kind: 'light', path: 'zigzag', count: 8, gap: 0.34 },
+    { at: 23, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 27, kind: 'light', path: 'down', count: 5, spread: 70 },
+    { at: 31, kind: 'light', path: 'whirl', count: 10, gap: 0.32 },
+    { at: 34, kind: 'medium', path: 'down', count: 2, spread: 200 },
+    { at: 38, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 39, kind: 'medium', path: 'snake', count: 4, gap: 0.9, drop: 'shield' },
+    { at: 45, kind: 'light', path: 'swoop', count: 8, gap: 0.32, drop: 'power' },
+    { at: 48, kind: 'light', path: 'swoop', count: 8, gap: 0.32, mirror: true },
+    { at: 53, kind: 'medium', path: 'down', count: 3, spread: 110 },
+    { at: 55, kind: 'light', path: 'hook', count: 7, gap: 0.32 },
+    { at: 58, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 60, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 63, kind: 'light', path: 'cross', count: 6, gap: 0.34 },
+    { at: 65, kind: 'light', path: 'cross', count: 6, gap: 0.34, mirror: true },
+    { at: 70, kind: 'medium', path: 'hover', count: 1 },
+    { at: 70.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'power' },
+    { at: 73, kind: 'light', path: 'loop', count: 8, gap: 0.32 },
+    { at: 75, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 79, kind: 'light', path: 'swoop', count: 8, gap: 0.3 },
+    { at: 82, kind: 'light', path: 'down', count: 5, spread: 72, drop: 'shield' },
+  ],
+};
+
 /** The levels that can be played so far, in order. */
-export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC];
+export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC, VOLCANO];
