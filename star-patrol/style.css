@@ -222,15 +222,18 @@ body:not(.touch) .touch { display: none; }
   #panel.briefing #content { gap: 10px; }
   #panel.briefing { padding: 4px; }
   #panel.briefing h1 { font-size: 1.05rem; }
-  #panel.briefing #buttons { grid-template-columns: 1.3fr 1fr; }
-  #panel.briefing #buttons > * { min-height: 46px; font-size: 0.9375rem; }
-  #target canvas { height: 76px; }
+  #panel.briefing #buttons { gap: 8px; }
+  #panel.briefing #buttons > * { min-height: 44px; }
+  #target canvas { height: 60px; }
+  #target figcaption { font-size: 0.875rem; }
   #target,
   #story { padding: 6px 10px; }
-  #story p { font-size: 0.9375rem; line-height: 1.35; }
+  #story p { font-size: 0.875rem; line-height: 1.35; }
 }
 #quit { display: grid; place-items: center; text-decoration: none; }
 #buttons #go,
+#buttons #go[hidden] + #all-levels,
+#buttons #quit,
 .done { background: linear-gradient(#ffe08a 3px, var(--yellow) 3px calc(100% - 6px), #c98510 calc(100% - 6px)); color: var(--ink); }
 @media (hover: hover) { #buttons > :hover, .done:hover, #levels button:enabled:hover { filter: brightness(1.1); } }
 

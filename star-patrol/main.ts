@@ -241,7 +241,7 @@ function showPanel(isBest = false): void {
   goButton.hidden = isLevels || (state === 'won' && !hasNext);
   goButton.textContent = isBriefing ? texts.start : state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
   allLevelsButton.hidden = isLevels;
-  allLevelsButton.textContent = isBriefing ? texts.back : texts.labels.levels;
+  allLevelsButton.textContent = isEnding ? texts.close : texts.labels.levels;
   find('#quit').hidden = !isLevels;
   find('#content').hidden = state === 'paused';
   if (isLevels) updateLevels();
