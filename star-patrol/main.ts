@@ -61,6 +61,7 @@ const panel = find('#panel');
 const goButton = find<HTMLButtonElement>('#go');
 const allLevelsButton = find<HTMLButtonElement>('#all-levels');
 const pauseButton = find<HTMLButtonElement>('#pause');
+const backLink = find<HTMLAnchorElement>('header a');
 const helpButton = find<HTMLButtonElement>('#open-help');
 const helpDialog = find<HTMLDialogElement>('#help');
 const settingsButton = find<HTMLButtonElement>('#open-settings');
@@ -147,6 +148,8 @@ function startLevel(level: number, { power, hasBriefing = true }: { power?: numb
   showStatus();
   // The browser has to show the message before the landscape is made.
   requestAnimationFrame(() => setTimeout(() => {
+    // The player went back while it was loading.
+    if (state !== 'loading') return;
     world = new World({ level, difficulty, ...(power && { power }) });
     world.resize(canvas.clientWidth, canvas.clientHeight);
     picture.prepare(LEVELS[level]!.theme);
@@ -184,9 +187,12 @@ function pause(): void {
 
 function finish(result: 'lost' | 'won'): void {
   state = 'ending';
-  const { level, score, stars } = world;
+  const finished = world;
+  const { level, score, stars } = finished;
   const isBest = result === 'won' && saveResult(difficulty, level, { score, stars });
   setTimeout(() => {
+    // The player may have gone back already.
+    if (state !== 'ending' || world !== finished) return;
     state = result;
     showPanel(isBest);
   }, result === 'won' ? WON_DELAY_MS : LOST_DELAY_MS);
@@ -196,6 +202,9 @@ function finish(result: 'lost' | 'won'): void {
 
 function showLevels(): void {
   state = 'levels';
+  letGo();
+  clearTimeout(messageTimer);
+  message.hidden = true;
   showPanel();
 }
 
@@ -358,6 +367,7 @@ function showStatus(): void {
   pauseButton.hidden = !isFlying || state === 'paused';
   pauseButton.disabled = state !== 'playing';
   settingsButton.hidden = state !== 'levels';
+  backLink.ariaLabel = state === 'levels' ? texts.labels.back : texts.labels.levels;
 }
 
 // ---- Controls ----
@@ -417,6 +427,12 @@ helpDialog.addEventListener('close', () => {
   if (state === 'levels' && panel.hidden) showLevels();
 });
 allLevelsButton.addEventListener('click', showLevels);
+// In a mission it goes to the levels, and from there to the menu.
+backLink.addEventListener('click', (event) => {
+  if (state === 'levels' || !find('#loading').hidden) return;
+  event.preventDefault();
+  showLevels();
+});
 pauseButton.addEventListener('click', pause);
 muteButton.addEventListener('click', () => {
   setMuted(!isMuted());
