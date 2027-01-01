@@ -147,7 +147,6 @@ dialog h2 {
   text-transform: uppercase;
 }
 #new-best { color: var(--yellow); font-weight: 600; }
-#more { color: var(--text-soft); font-size: 0.875rem; }
 
 #stars { font-size: 2.4rem; line-height: 1; letter-spacing: 6px; }
 .star { color: rgb(255 255 255 / 0.2); }

@@ -33,7 +33,7 @@ Installing the app and playing offline need HTTPS (or localhost), so they don't 
 
 ## Ideas for later
 
-Star Patrol gets 6 levels for now: Earth, Ocean, Desert, Arctic, Volcano and Orbit. Ideas for more:
+Star Patrol has 6 levels: Earth, Ocean, Desert, Arctic, Volcano and Orbit. Ideas for more:
 
 | Level | Landscape | Boss |
 | --- | --- | --- |

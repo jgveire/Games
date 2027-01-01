@@ -4,10 +4,10 @@ import '../shared/settings.ts';
 import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
 import type { Note } from '../shared/sound.ts';
 import { Picture } from './draw.ts';
-import { LEVELS, LEVEL_COUNT } from './levels.ts';
+import { LEVELS } from './levels.ts';
 import type { PickupKind } from './levels.ts';
 import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, saveKnowsHelp, saveResult } from './progress.ts';
-import { createGround } from './scenery.ts';
+import { createPreview } from './scenery.ts';
 import { createPickup } from './sprites.ts';
 import { TEXTS } from './texts.ts';
 import { MAX_POWER, WIDTH, World } from './world.ts';
@@ -40,6 +40,7 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   crack: [boom(3200, 0.25, 1.2), ...notes([1500, 1100], 0.05, 0.12, 0.4)],
   angry: [boom(350, 0.8, 2.5), ...notes([130, 98], 0.15, 0.4)],
   strike: [boom(500, 0.5, 2)],
+  laser: [boom(1400, 1.2, 1), ...notes([196, 196, 196], 0.5, 0.6)],
   impact: [boom(420, 0.45, 2)],
   bossDown: [0, 0.2, 0.4, 0.6, 0.8].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.8, 4.5, 1)),
   lost: notes([392, 330, 262, 196], 0.18, 0.35),
@@ -78,7 +79,6 @@ let dragY = 0;
 let shown = '';
 let messageTimer = 0;
 
-const lastOpen = (): number => Math.min(openLevel(), LEVELS.length - 1);
 
 function setTouch(touch: boolean): void {
   document.body.classList.toggle('touch', touch);
@@ -186,7 +186,8 @@ const starsHtml = (stars: number): string => [1, 2, 3].map((star) => `<span clas
 function showPanel(isBest = false): void {
   const isLevels = state === 'levels';
   const isEnd = state === 'won' || state === 'lost';
-  find('#title').textContent = state === 'paused' ? texts.paused : state === 'won' ? texts.won : state === 'lost' ? texts.lost : texts.labels.title;
+  const hasNext = world.level + 1 < LEVELS.length;
+  find('#title').textContent = state === 'paused' ? texts.paused : state === 'won' ? (hasNext ? texts.won : texts.wonAll) : state === 'lost' ? texts.lost : texts.labels.title;
   const stars = find('#stars');
   stars.hidden = state !== 'won';
   stars.innerHTML = starsHtml(world.stars);
@@ -197,10 +198,6 @@ function showPanel(isBest = false): void {
   find('#final-score').textContent = String(world.score);
   find('#best').textContent = String(loadResults(difficulty)[world.level]!.score);
   find('#levels').hidden = !isLevels;
-  const coming = LEVEL_COUNT - LEVELS.length;
-  find('#more').hidden = !isLevels || !coming;
-  find('#more').textContent = texts.more(coming);
-  const hasNext = world.level + 1 < LEVELS.length;
   goButton.hidden = isLevels || (state === 'won' && !hasNext);
   goButton.textContent = state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
   allLevelsButton.hidden = isLevels;
@@ -219,7 +216,7 @@ function createLevels(): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.innerHTML = '<strong></strong><span></span><small></small>';
-    button.prepend(createGround(theme, WIDTH * 0.75));
+    button.prepend(createPreview(theme, WIDTH * 0.75));
     button.querySelector('strong')!.textContent = `${level + 1}. ${texts.themes[theme]}`;
     button.addEventListener('click', () => startLevel(level));
     return button;
@@ -239,7 +236,7 @@ function updateLevels(): void {
   const results = loadResults(difficulty);
   document.querySelectorAll<HTMLButtonElement>('#levels button').forEach((button, level) => {
     const { score, stars } = results[level]!;
-    button.disabled = level > lastOpen();
+    button.disabled = level > openLevel();
     button.title = button.disabled ? texts.locked : '';
     button.querySelector('span')!.innerHTML = starsHtml(stars);
     button.querySelector('small')!.textContent = score ? String(score) : '–';
@@ -359,7 +356,7 @@ muteButton.ariaPressed = String(isMuted());
 setTouch(matchMedia('(pointer: coarse)').matches);
 createLevels();
 showPickups();
-picture.prepare(LEVELS[lastOpen()]!.theme);
+picture.prepare(LEVELS[openLevel()]!.theme);
 resize();
 showLevels();
 if (!knowsHelp()) openHelp();

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, riverX } from './levels.ts';
+import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, railX, riverX } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, iceAround, startPower } from './world.ts';
+import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -115,6 +115,8 @@ test('every level ends with its boss, and beating it wins the level', () => {
   LEVELS.forEach((level, index) => {
     const world = atBoss(index, 1);
     assert.equal(world.boss?.kind, level.boss);
+    // What protects it has its own tests.
+    world.boss!.guards = [];
     world.ship.x = world.boss!.x;
     const events = run(world, 3, firing);
     assert.ok(events.some((event) => event.type === 'won'));
@@ -169,18 +171,18 @@ test('the ice around the fortress stops shots until it breaks, and comes back wh
   const boss = world.boss!;
   boss.nextAttack = 99;
   const shootAtIce = (): void => {
-    const [block] = iceAround(boss);
+    const [block] = guardsAround(boss);
     world.shots = [{ x: block!.x, y: block!.y, vx: 0, vy: 0 }];
     world.step(0.001, idle);
   };
   const { health } = boss;
-  const strength = boss.ice![0]!;
+  const strength = boss.guards![0]!;
   for (let i = 0; i < strength; i++) shootAtIce();
-  assert.deepEqual([boss.ice![0], boss.health], [0, health]);
+  assert.deepEqual([boss.guards![0], boss.health], [0, health]);
   boss.health = boss.maxHealth / 2;
   world.shots = [{ x: boss.x, y: boss.y, vx: 0, vy: 0 }];
   world.step(0.001, idle);
-  assert.ok(boss.angry && boss.ice![0]! > 0);
+  assert.ok(boss.angry && boss.guards![0]! > 0);
 });
 
 test('a wall of ice always has an opening that is wide enough', () => {
@@ -231,6 +233,57 @@ test('the breath of the dragon never reaches one side of the screen', () => {
   }
 });
 
+test('the battle station can only be hit without its generators', () => {
+  const world = atBoss(5);
+  const boss = world.boss!;
+  boss.nextAttack = 99;
+  const { health } = boss;
+  const shootAtStation = (): void => {
+    world.shots = [{ x: boss.x, y: boss.y, vx: 0, vy: 0 }];
+    world.step(0.001, idle);
+  };
+  shootAtStation();
+  assert.deepEqual([boss.health, world.shots.length, hasBubble(boss)], [health, 0, true]);
+  for (let i = 0; i < boss.guards!.length; i++) {
+    while (boss.guards![i]! > 0) {
+      const { x, y } = guardsAround(boss)[i]!;
+      world.shots = [{ x, y, vx: 0, vy: 0 }];
+      world.step(0.001, idle);
+    }
+  }
+  shootAtStation();
+  assert.deepEqual([boss.health, hasBubble(boss)], [health - 1, false]);
+});
+
+test('lasers only hurt after their warning, and there is always a way between them', () => {
+  const world = atBoss(5);
+  const boss = world.boss!;
+  for (const angry of [false, true]) {
+    Object.assign(boss, { angry, attack: angry ? 0 : 1, nextAttack: 0 });
+    world.step(0.01, idle);
+    assert.equal(world.beams.length, 2);
+    world.lives = 3;
+    while (world.beams.length) {
+      const [left, right] = world.beams.map(beamAngle);
+      assert.ok(right! - left! > 0.3);
+      // Stays in the middle, where nothing should hurt.
+      world.ship.y = 680;
+      world.ship.x = boss.x + Math.tan((left! + right!) / 2) * (world.ship.y - boss.y);
+      Object.assign(world, { safe: 0, bullets: [], planned: [] });
+      boss.nextAttack = 99;
+      world.step(0.02, idle);
+      assert.equal(world.lives, 3);
+    }
+  }
+  world.beams = [{ angles: [0, 0], time: 0 }];
+  world.ship.x = boss.x;
+  world.step(BEAM_WARNING - 0.1, idle);
+  assert.equal(world.lives, 3);
+  world.ship.x = boss.x;
+  world.step(0.2, idle);
+  assert.equal(world.lives, 2);
+});
+
 test('tanks stay out of the river and off the buildings, and boats off the islands', () => {
   for (let y = -2400; y < 1200; y += 10) {
     const tank = groundX('earth', y);
@@ -238,6 +291,8 @@ test('tanks stay out of the river and off the buildings, and boats off the islan
     for (const place of Object.values(LANDMARKS.earth)) assert.ok((awayFrom(place, tank, y) - 1) * place.size > 25, `tank on a building at ${y}`);
     const rover = groundX('desert', y);
     for (const place of Object.values(LANDMARKS.desert)) assert.ok((awayFrom(place, rover, y) - 1) * place.size > 25, `rover on a building at ${y}`);
+    assert.equal(groundX('orbit', y), railX(y));
+    for (const name of ['solar', 'dock', 'dish', 'wheel', 'satellite', 'wreck', 'shuttle'] as const) assert.ok((awayFrom(LANDMARKS.orbit[name], railX(y), y) - 1) * LANDMARKS.orbit[name].size > 15, `the rail runs through the ${name} at ${y}`);
     const driller = groundX('volcano', y);
     assert.ok(Math.abs(lavaX(y) - driller) > 65, `driller in the lava at ${y}`);
     for (const place of Object.values(LANDMARKS.volcano)) assert.ok((awayFrom(place, driller, y) - 1) * place.size > 25, `driller on a building at ${y}`);

@@ -1,7 +1,7 @@
 // What stands in the landscapes: trees, buildings and boats, seen from above and painted in flat colors.
 // The sun is at the top left, so every shadow falls to the bottom right.
 
-import { LANDMARKS } from './levels.ts';
+import { LANDMARKS, railX } from './levels.ts';
 
 type Context = CanvasRenderingContext2D;
 type Points = readonly (readonly [x: number, y: number])[];
@@ -1135,4 +1135,219 @@ export function drawVolcanoDetail(context: Context, x: number, y: number, kind: 
     blob(context, x + 0.8, y + 0.8, 3.2 * size, kind * 9, LAVA[1]);
     blob(context, x + 0.9, y + 0.9, 1.7 * size, kind * 9, LAVA[3]);
   }
+}
+
+// ---- Orbit ----
+
+const SPACE = { ink: '#141a34', dark: '#3c4768', steel: '#7d8bb0', light: '#b9c5de', white: '#eef3fb', glow: '#8ff4ff', gold: '#e8b45a' } as const;
+
+function ring(context: Context, x: number, y: number, size: number, width: number, color: string, from = 0, to = Math.PI * 2): void {
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.lineCap = 'butt';
+  context.beginPath();
+  context.arc(x, y, size, from, to);
+  context.stroke();
+}
+
+/** A box with a dark outline, light at the top left. */
+function part(context: Context, x: number, y: number, width: number, height: number, color: string, angle = 0): void {
+  at(context, x, y, angle, () => {
+    context.fillStyle = SPACE.ink;
+    context.fillRect(-width / 2 - 1, -height / 2 - 1, width + 2, height + 2);
+    context.fillStyle = color;
+    context.fillRect(-width / 2, -height / 2, width, height);
+    context.fillStyle = 'rgb(255 255 255 / 0.4)';
+    context.fillRect(-width / 2, -height / 2, width, Math.min(1.6, height / 3));
+    context.fillStyle = 'rgb(18 20 60 / 0.35)';
+    context.fillRect(-width / 2, height / 2 - Math.min(2.4, height / 3), width, Math.min(2.4, height / 3));
+  });
+}
+
+/** Solar cells in a frame. */
+function cells(context: Context, x: number, y: number, width: number, height: number, columns: number, rows: number, angle = 0): void {
+  at(context, x, y, angle, () => {
+    context.fillStyle = SPACE.ink;
+    context.fillRect(-width / 2 - 1, -height / 2 - 1, width + 2, height + 2);
+    context.fillStyle = SPACE.gold;
+    context.fillRect(-width / 2, -height / 2, width, height);
+    for (let column = 0; column < columns; column++) {
+      for (let row = 0; row < rows; row++) {
+        // A band of light runs across.
+        context.fillStyle = (column + row) % 5 === 1 ? '#7fa8f4' : (column + row) % 2 ? '#2c50b4' : '#3a65d2';
+        context.fillRect(-width / 2 + 0.8 + (column * (width - 0.8)) / columns, -height / 2 + 0.8 + (row * (height - 0.8)) / rows, (width - 0.8) / columns - 0.8, (height - 0.8) / rows - 0.8);
+      }
+    }
+  });
+}
+
+function rails(context: Context): void {
+  const points: [number, number][] = [];
+  for (let y = -30; y <= 1230; y += 6) points.push([railX(y), y]);
+  for (const [width, color] of [[29, SPACE.ink], [26.5, SPACE.steel], [20, SPACE.dark]] as const) line(context, points, width, color);
+  // Beams from side to side.
+  for (let i = 0; i < 105; i++) {
+    const side = i % 2 ? 1 : -1;
+    const [y, next] = [i * 12 - 30, i * 12 - 18];
+    line(context, [[railX(y) + side * 9, y], [railX(next) - side * 9, next]], 2, SPACE.steel);
+  }
+  for (const [width, color] of [[7, SPACE.ink], [4.6, SPACE.light], [1.4, SPACE.dark]] as const) line(context, points, width, color);
+  for (let i = 0; i < 20; i++) {
+    const y = i * 60 + 30;
+    for (const side of [-1, 1]) disc(context, railX(y) + side * 11.6, y, 1.6, i % 2 ? SPACE.glow : '#ffb75a');
+  }
+}
+
+/** From the rail to a station. */
+function gangway(context: Context, y: number, to: number): void {
+  const from = railX(y);
+  part(context, (from + to) / 2, y, Math.abs(from - to), 7, SPACE.steel);
+  for (let x = Math.min(from, to) + 6; x < Math.max(from, to) - 4; x += 8) {
+    context.fillStyle = SPACE.glow;
+    context.fillRect(x, y - 1.2, 3.4, 2.2);
+  }
+}
+
+/** A station like a wheel, where people live. */
+function wheel(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.wheel;
+  gangway(context, y, x);
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3 + 0.3;
+    part(context, x + Math.cos(angle) * 34, y + Math.sin(angle) * 34, 50, 6.5, SPACE.steel, angle);
+  }
+  for (const [width, color] of [[21, SPACE.ink], [18.6, SPACE.light]] as const) ring(context, x, y, 58, width, color);
+  ring(context, x, y, 64.6, 5, SPACE.steel, -0.7, 2.3);
+  ring(context, x, y, 64.6, 4, SPACE.white, 2.4, 5.4);
+  ring(context, x, y, 52, 4, SPACE.dark);
+  for (let i = 0; i < 48; i++) {
+    const angle = (i * Math.PI) / 24;
+    at(context, x + Math.cos(angle) * 58.6, y + Math.sin(angle) * 58.6, angle, () => {
+      context.fillStyle = i % 7 === 3 ? SPACE.dark : SPACE.glow;
+      context.fillRect(-1.5, -1.5, 3, 3);
+    });
+  }
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3 + 0.3;
+    part(context, x + Math.cos(angle) * 58, y + Math.sin(angle) * 58, 21, 15, i % 2 ? '#4fb0a4' : SPACE.white, angle);
+  }
+  disc(context, x, y, 19, SPACE.ink);
+  disc(context, x, y, 17.6, SPACE.light);
+  disc(context, x + 1, y + 1, 14, SPACE.steel);
+  disc(context, x, y, 11, SPACE.dark);
+  // A garden under glass.
+  disc(context, x, y, 9, '#4f9a5e');
+  disc(context, x - 2, y - 2, 4.6, '#8fcc70');
+  disc(context, x - 3.4, y - 3.6, 2.2, 'rgb(255 255 255 / 0.85)');
+}
+
+function solar(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.solar;
+  gangway(context, y, x);
+  part(context, x, y, 9, 96, SPACE.light);
+  for (const side of [-1, 1]) for (const shift of [-33, 0, 33]) cells(context, x + side * 31, y + shift, 48, 27, 8, 4);
+  part(context, x, y, 17, 20, SPACE.white);
+  disc(context, x, y, 5, SPACE.dark);
+  disc(context, x - 0.6, y - 0.6, 3.4, SPACE.glow);
+}
+
+/** A new ship, still without its skin in the middle. */
+function dock(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.dock;
+  gangway(context, y + 20, x - 40);
+  for (const side of [-1, 1]) {
+    part(context, x + side * 49, y, 15, 142, SPACE.steel);
+    for (let i = -3; i <= 3; i++) {
+      part(context, x + side * 49, y + i * 19, 11, 8, i % 2 ? SPACE.dark : '#e08a3c');
+      part(context, x + side * 35, y + i * 19 + 5, 16, 3.4, SPACE.light);
+    }
+  }
+  part(context, x, y - 66, 84, 11, SPACE.steel);
+  const hull = (size: number): Points => [[0, -58], [9, -46], [15, -22], [17, 12], [25, 36], [24, 52], [10, 48], [0, 52], [-10, 48], [-24, 52], [-25, 36], [-17, 12], [-15, -22], [-9, -46]].map(([dx, dy]) => [x + dx! * size, y + 4 + dy! * size] as const);
+  area(context, hull(1.05), SPACE.ink);
+  area(context, hull(1), SPACE.white);
+  area(context, hull(1).map(([hx, hy]) => [Math.max(hx, x + 3), hy] as const), SPACE.light);
+  context.fillStyle = SPACE.ink;
+  context.fillRect(x - 15.6, y - 16, 31.2, 32);
+  for (let i = 0; i < 5; i++) part(context, x, y - 13 + i * 6.6, 29, 2, '#e08a3c');
+  part(context, x, y, 4, 32, SPACE.steel);
+  area(context, [[x, y - 42], [x + 5, y - 32], [x + 4, y - 24], [x - 4, y - 24], [x - 5, y - 32]], '#26335c');
+  for (const side of [-1, 1]) part(context, x + side * 15, y + 54, 9, 8, SPACE.dark);
+  // Sparks from the welding.
+  for (const [dx, dy] of [[-14, -8], [13, 7]] as const) {
+    for (let i = 0; i < 6; i++) line(context, [[x + dx, y + dy], [x + dx + Math.cos(i * 1.05) * 6, y + dy + Math.sin(i * 1.05) * 6]], 0.9, '#bff6ff');
+    disc(context, x + dx, y + dy, 2.2, '#ffffff');
+  }
+}
+
+function dish(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.dish;
+  gangway(context, y, x);
+  cells(context, x + 50, y + 27, 34, 15, 6, 2, 0.5);
+  cells(context, x - 20, y + 48, 34, 15, 6, 2, -0.2);
+  disc(context, x, y, 43, SPACE.ink);
+  disc(context, x, y, 41.4, SPACE.white);
+  disc(context, x + 2, y + 2, 38, SPACE.light);
+  disc(context, x + 5, y + 5, 30, SPACE.steel);
+  disc(context, x + 7, y + 7, 19, '#5d6b92');
+  for (let i = 0; i < 12; i++) line(context, [[x + 6, y + 6], [x + Math.cos(i * 0.524) * 40, y + Math.sin(i * 0.524) * 40]], 0.9, 'rgb(20 26 52 / 0.4)');
+  for (const size of [14, 27]) ring(context, x + 3, y + 3, size, 0.9, 'rgb(20 26 52 / 0.35)');
+  for (let i = 0; i < 3; i++) line(context, [[x + Math.cos(i * 2.09 + 0.5) * 36, y + Math.sin(i * 2.09 + 0.5) * 36], [x - 4, y - 5]], 2, SPACE.dark);
+  disc(context, x - 4, y - 5, 6, SPACE.ink);
+  disc(context, x - 4, y - 5, 4.6, '#e08a3c');
+}
+
+function satellite(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.satellite;
+  at(context, x, y, 0.5, () => {
+    part(context, 0, 0, 64, 3, SPACE.light);
+    for (const side of [-1, 1]) cells(context, side * 25, 0, 24, 19, 4, 3);
+    part(context, 0, 0, 17, 24, SPACE.gold);
+    for (const shift of [-6, 0, 6]) line(context, [[-7, shift], [7, shift + 2]], 0.8, '#a9742e');
+    disc(context, 0, 15, 8, SPACE.ink);
+    disc(context, 0, 15, 6.8, SPACE.white);
+    disc(context, 0.8, 15.8, 4, SPACE.steel);
+  });
+}
+
+/** What is left of a ship that met the enemy. */
+function spaceWreck(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.wreck;
+  at(context, x, y, -0.6, () => {
+    for (const [color, size] of [[SPACE.ink, 1.08], ['#68718c', 1]] as const) {
+      area(context, ([[-8, -34], [3, -30], [9, -14], [4, -6], [7, 0], [-4, 2], [-9, -4], [-12, -16]] as const).map(([dx, dy]) => [dx * size, dy * size] as const), color);
+      area(context, ([[-6, 12], [1, 9], [5, 13], [11, 11], [14, 28], [8, 35], [-5, 34], [-12, 25]] as const).map(([dx, dy]) => [dx * size + 3, dy * size + 2] as const), color);
+    }
+    area(context, [[-6, -31], [0, -28], [3, -16], [-5, -14]], '#9aa5c2');
+    line(context, [[4, -6], [7, 0], [-4, 2]], 2.4, '#e07a3c');
+    line(context, [[-3, 14], [4, 11], [8, 15], [14, 13]], 2.4, '#e07a3c');
+    for (const [dx, dy, size] of [[16, -8, 3.4], [-16, 6, 2.8], [19, 6, 2], [-20, -10, 2.2], [0, 6, 1.8]] as const) {
+      area(context, [[dx - size, dy], [dx, dy - size], [dx + size, dy + 1], [dx, dy + size]], '#8490b0');
+    }
+  });
+}
+
+function shuttle(context: Context): void {
+  const { x, y } = LANDMARKS.orbit.shuttle;
+  at(context, x, y, 0.7, () => {
+    area(context, [[0, -35], [8, -25], [9.4, 0], [27, 22], [27, 28], [9, 28], [7, 34], [-7, 34], [-9, 28], [-27, 28], [-27, 22], [-9.4, 0], [-8, -25]], SPACE.ink);
+    area(context, [[0, -33], [6.6, -24], [8, 0], [25, 22], [25, 26], [-25, 26], [-25, 22], [-8, 0], [-6.6, -24]], SPACE.white);
+    area(context, [[1, -32], [6.6, -24], [8, 0], [25, 22], [25, 26], [1, 26]], SPACE.light);
+    for (const side of [-1, 1]) line(context, [[side * 9, 2], [side * 25, 23]], 2.4, '#26335c');
+    area(context, [[0, -29], [4.4, -22], [3.6, -18], [-3.6, -18], [-4.4, -22]], '#26335c');
+    part(context, 0, 2, 8, 25, SPACE.steel);
+    part(context, 0, 24, 3, 15, '#e08a3c');
+    for (const side of [-1, 1]) disc(context, side * 4.4, 31, 3, SPACE.dark);
+  });
+}
+
+export function drawOrbitLandmarks(context: Context): void {
+  rails(context);
+  wheel(context);
+  solar(context);
+  spaceWreck(context);
+  satellite(context);
+  dock(context);
+  dish(context);
+  shuttle(context);
 }

@@ -6,7 +6,7 @@ import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { DIVE, DIVE_SIZE, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, bossUp, iceAround, topRow } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, DIVE, DIVE_SIZE, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
 import type { Boss, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -23,6 +23,8 @@ const MAX_DENSITY = 2;
 const MAX_PARTICLES = 320;
 const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2 };
 const CLOUD_DISTANCE = 460;
+/** The Earth is much farther away than the space stations. */
+const EARTH_SPEED = 0.3;
 /** Fast, but slow enough to see which way they turn. */
 const ROTOR_SPEED = 20;
 
@@ -44,11 +46,16 @@ const EXHAUSTS: Record<Theme, Partial<Record<Kind, { engines: Engines; image: 'e
     light: { engines: [[3.2, 15, 5, 15]], image: 'exhaust' },
     heavy: { engines: [[13, 42, 12, 24]], image: 'exhaust' },
   },
+  orbit: {
+    light: { engines: [[4.4, 15, 6, 18]], image: 'flame' },
+    heavy: { engines: [[14, 38, 11, 26], [33, 30, 11, 22]], image: 'flame' },
+  },
 };
-/** What drifts by: snow, or ash with glowing bits in it. */
+/** What drifts by: snow, ash with glowing bits in it, or dust in space. */
 const FLAKES: Partial<Record<Theme, readonly string[]>> = {
   arctic: ['rgb(255 255 255 / 0.85)'],
   volcano: ['rgb(186 178 194 / 0.6)', 'rgb(186 178 194 / 0.6)', 'rgb(255 158 62 / 0.9)'],
+  orbit: ['rgb(214 232 255 / 0.75)'],
 };
 const BOSS_ENGINES: Engines = [[32, 24, 15, 30], [50, 27, 15, 27], [70, 24, 15, 24]];
 
@@ -221,6 +228,7 @@ export class Picture {
     this.drawParticles('fire');
     context.globalCompositeOperation = 'source-over';
     // On top of everything: what can hit you must always be visible.
+    if (world.boss) this.drawBeams(world.boss, world);
     this.drawFire(world, sprites);
     for (const { x, y, radius, look } of world.bullets) {
       if (look === 'fire') continue;
@@ -268,6 +276,7 @@ export class Picture {
     if (this.theme === 'arctic' && enemy.kind === 'heavy') this.drawTrunk(enemy, sprites);
     if (this.theme === 'volcano' && enemy.kind === 'medium') this.drawWings(enemy, 0, [[6, 0, 0]], 1, 7, sprites, 'feathers');
     if (this.theme === 'volcano' && enemy.kind === 'heavy') this.drawWings(enemy, 0, [[31, -17, 0.25], [30, 17, -0.25]], 1, 4, sprites, 'paddle');
+    if (this.theme === 'orbit' && enemy.kind === 'medium') this.drawPanels(enemy, sprites);
   }
 
   /** What moves above an enemy: rotors and a tail. */
@@ -278,10 +287,13 @@ export class Picture {
       for (const side of [-1, 1]) this.image(rotor.image, rotor, x + side * 20, y, side * this.time * ROTOR_SPEED);
     } else if (this.theme === 'desert' && kind === 'heavy') {
       this.drawTail(x, y - 22, time, sprites);
+    } else if (this.theme === 'orbit' && kind === 'heavy') {
+      const gyro = sprites.part('gyro');
+      this.image(gyro.image, gyro, x, y - 8, time * 2.4);
     }
   }
 
-  private drawLandscape(world: World, { ground, shimmer }: Scenery): void {
+  private drawLandscape(world: World, { ground, front, shimmer }: Scenery): void {
     const { context } = this;
     // On whole pixels, because a seam shows when two halves of a pixel meet.
     const whole = (y: number): number => Math.round(y * this.scale) / this.scale;
@@ -291,7 +303,8 @@ export class Picture {
       }
     };
     // One pixel over the next one, so nothing shows in between while the picture shakes.
-    draw(ground, topRow(world.distance), 1 / this.scale);
+    draw(ground, topRow(world.distance * (front ? EARTH_SPEED : 1)), 1 / this.scale);
+    if (front) draw(front, topRow(world.distance));
     if (!shimmer) return;
     // Two layers that slide over each other make the light dance.
     context.globalCompositeOperation = 'overlay';
@@ -304,6 +317,7 @@ export class Picture {
   }
 
   private drawClouds(world: World, { clouds }: Scenery): void {
+    if (!clouds.length) return;
     const { context } = this;
     // Closer than the ground, so they pass faster.
     const travelled = world.distance * 1.4;
@@ -325,6 +339,8 @@ export class Picture {
 
   /** The shadows on the ground show how high everything flies. */
   private drawShadows(world: World, sprites: Sprites): void {
+    // The Earth is too far away.
+    if (this.theme === 'orbit') return;
     const { context } = this;
     context.globalAlpha = 0.26;
     const shadow = (sprite: Sprite, x: number, y: number, angle: number, height: number, wide = 1): void => {
@@ -347,7 +363,7 @@ export class Picture {
       const drill = sprites.part((['drill', 'drill2', 'drill3'] as const)[Math.floor(enemy.time * 14) % 3]!);
       this.image(drill.image, drill, enemy.x, enemy.y + 26, 0);
     }
-    this.sprite(sprites.enemies.ground, enemy.x, enemy.y, 0, enemy.flash > 0);
+    this.sprite(sprites.enemies.ground, enemy.x, enemy.y, enemy.angle, enemy.flash > 0);
     const aim = Math.atan2(enemy.x - world.ship.x, world.ship.y - enemy.y);
     this.sprite(sprites.turret, enemy.x, enemy.y, aim, enemy.flash > 0);
   }
@@ -394,6 +410,8 @@ export class Picture {
       this.drawFortress(boss, world, sprites);
     } else if (boss.kind === 'dragon') {
       this.drawDragon(boss, sprites);
+    } else if (boss.kind === 'station') {
+      this.drawStation(boss, world, sprites);
     } else {
       if (boss.kind === 'kraken') this.drawArms(boss, sprites);
       else this.drawExhaust(boss, 0, BOSS_ENGINES, sprites.exhaust);
@@ -546,9 +564,9 @@ export class Picture {
       const [x, y] = [boss.x + side * 48, boss.y + 20];
       this.image(cannon.image, cannon, x, y, Math.atan2(x - ship.x, ship.y - y));
     }
-    for (const { x, y, angle, health } of iceAround(boss)) {
+    for (const { x, y, angle, health } of guardsAround(boss)) {
       if (health <= 0) continue;
-      const ice = sprites.part(health < Math.max(...boss.ice!) * 0.6 || health < 4 ? 'crackedIce' : 'iceBlock');
+      const ice = sprites.part(health < Math.max(...boss.guards!) * 0.6 || health < 4 ? 'crackedIce' : 'iceBlock');
       this.image(ice.image, ice, x, y, angle + Math.PI / 2);
     }
   }
@@ -568,6 +586,96 @@ export class Picture {
       }
       context.fill();
     });
+  }
+
+  /** The solar panels of a probe turn, so they get narrower and wider. */
+  private drawPanels({ x, y, time }: Enemy, sprites: Sprites): void {
+    const { context } = this;
+    const { image, width, height } = sprites.part('panel');
+    for (const side of [-1, 1]) {
+      context.save();
+      context.translate(x + side * 9, y);
+      context.scale(side, 0.45 + 0.55 * Math.abs(Math.cos(time * 1.9)));
+      context.drawImage(image, 0, -height / 2, width, height);
+      context.restore();
+    }
+  }
+
+  private drawStation(boss: Boss, { ship }: World, sprites: Sprites): void {
+    const { context } = this;
+    const guards = guardsAround(boss);
+    const arms = sprites.part('arms');
+    this.image(arms.image, arms, boss.x, boss.y, guards[0]?.angle ?? 0);
+    for (const { x, y, angle, health } of guards) {
+      const pod = sprites.part(health > 0 ? 'generator' : 'brokenGenerator');
+      this.image(pod.image, pod, x, y, angle);
+      if (health <= 0 && Math.random() < 0.12) this.add('smoke', x, y, 1, 14, 0.7, 20);
+    }
+    this.sprite(sprites.boss, boss.x, boss.y, 0, boss.flash > 0);
+    const cannon = sprites.part('cannon');
+    for (const side of [-1, 1]) {
+      const [x, y] = [boss.x + side * 38, boss.y + 28];
+      this.image(cannon.image, cannon, x, y, Math.atan2(x - ship.x, ship.y - y), 0.85);
+    }
+    if (!hasBubble(boss)) return;
+    // The shield, with the power that the generators send to it.
+    context.globalCompositeOperation = 'lighter';
+    context.lineCap = 'round';
+    for (const { x, y, angle, health } of guards) {
+      if (health <= 0) continue;
+      context.strokeStyle = 'rgb(90 220 255 / 0.7)';
+      context.lineWidth = 2 + Math.random() * 2;
+      context.beginPath();
+      context.moveTo(x - Math.cos(angle) * 16, y - Math.sin(angle) * 16);
+      context.lineTo(boss.x + Math.cos(angle) * BUBBLE_SIZE, boss.y + Math.sin(angle) * BUBBLE_SIZE);
+      context.stroke();
+    }
+    context.lineCap = 'butt';
+    const gradient = context.createRadialGradient(boss.x, boss.y, BUBBLE_SIZE * 0.55, boss.x, boss.y, BUBBLE_SIZE);
+    const strength = boss.bubbleHit ? 0.75 : 0.42;
+    gradient.addColorStop(0, 'rgb(60 180 255 / 0.04)');
+    gradient.addColorStop(0.86, `rgb(70 190 255 / ${strength * 0.7})`);
+    gradient.addColorStop(1, `rgb(190 240 255 / ${strength})`);
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(boss.x, boss.y, BUBBLE_SIZE + Math.sin(this.time * 6), 0, Math.PI * 2);
+    context.fill();
+    context.globalCompositeOperation = 'source-over';
+  }
+
+  /** First thin lines that show where the lasers start, then the lasers themselves. */
+  private drawBeams(boss: Boss, { beams, height }: World): void {
+    const { context } = this;
+    for (const beam of beams) {
+      const isWarning = beam.time < BEAM_WARNING;
+      context.save();
+      context.translate(boss.x, boss.y);
+      context.rotate(-beamAngle(beam));
+      const strip = (width: number, color: string): void => {
+        context.fillStyle = color;
+        context.fillRect(-width / 2, 46, width, height * 1.6);
+      };
+      if (isWarning) {
+        strip(BEAM_HALF_WIDTH * 2, `rgb(255 40 60 / ${Math.floor(beam.time * 10) % 2 ? 0.34 : 0.16})`);
+        strip(1.6, 'rgb(255 120 140 / 0.95)');
+      } else {
+        const wide = BEAM_HALF_WIDTH * 2 * (0.94 + Math.random() * 0.12);
+        strip(wide * 2.1, 'rgb(255 40 90 / 0.22)');
+        strip(wide * 1.45, 'rgb(255 40 90 / 0.4)');
+        strip(wide, '#8a0030');
+        strip(wide * 0.84, '#ff3d74');
+        strip(wide * 0.4, '#fff0f4');
+        context.fillStyle = '#ff3d74';
+        context.beginPath();
+        context.arc(0, 46, wide * 0.7, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = '#fff0f4';
+        context.beginPath();
+        context.arc(0, 46, wide * 0.4, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    }
   }
 
   private drawDragon(boss: Boss, sprites: Sprites): void {

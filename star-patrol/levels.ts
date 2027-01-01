@@ -2,8 +2,8 @@
 
 export type Kind = 'light' | 'medium' | 'heavy' | 'ground';
 export type PickupKind = 'power' | 'shield';
-export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano';
-export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon';
+export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano' | 'orbit';
+export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon' | 'station';
 export type Point = readonly [x: number, y: number];
 
 export interface Wave {
@@ -24,7 +24,6 @@ export interface Wave {
 
 export interface Level { theme: Theme; boss: BossKind; bossHealth: number; waves: readonly Wave[] }
 
-export const LEVEL_COUNT = 6;
 /** The landscape repeats after this many units. */
 export const LANDSCAPE_LENGTH = 1200;
 
@@ -43,6 +42,8 @@ export const PATHS = {
   slide: { seconds: 7, points: [[0.9, -0.1], [0.78, 0.1], [0.18, 0.2], [0.14, 0.34], [0.82, 0.48], [0.84, 0.64], [0.3, 1.12]] },
   // Dives at the ship, turns around and climbs away.
   swoop: { seconds: 5.5, points: [[0.15, -0.1], [0.18, 0.2], [0.34, 0.52], [0.56, 0.58], [0.72, 0.36], [0.8, 0.1], [0.84, -0.15]] },
+  // A figure eight on its side.
+  eight: { seconds: 8, points: [[-0.1, 0.06], [0.25, 0.1], [0.5, 0.24], [0.78, 0.38], [0.86, 0.22], [0.7, 0.1], [0.5, 0.24], [0.24, 0.42], [0.14, 0.26], [0.4, 0.1], [0.75, 0.2], [1.12, 0.45]] },
   // Comes in, stays for a while and leaves.
   hover: { seconds: 11, points: [[0.28, -0.12], [0.28, 0.18], [0.34, 0.22], [0.24, 0.2], [0.32, 0.23], [0.28, 0.2], [0.2, -0.15]] },
   hoverMiddle: { seconds: 13, points: [[0.5, -0.15], [0.5, 0.16], [0.36, 0.2], [0.64, 0.2], [0.36, 0.22], [0.5, 0.2], [0.5, -0.18]] },
@@ -55,6 +56,9 @@ export const riverX = (y: number): number => 200 + 105 * Math.sin((y / LANDSCAPE
 
 /** The middle of the lava: on the other side of whatever stands in the landscape. */
 export const lavaX = (y: number): number => 200 - 60 * Math.cos(((y - 150) / (LANDSCAPE_LENGTH / 2)) * Math.PI * 2);
+
+/** The rail between the space stations. */
+export const railX = (y: number): number => 200 + 100 * Math.max(-1, Math.min(1, 1.8 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 2)));
 
 /** Something round in the landscape. */
 export interface Place { readonly x: number; readonly y: number; readonly size: number }
@@ -85,6 +89,10 @@ export const LANDMARKS = {
     crater: { x: 312, y: 150, size: 84 }, forge: { x: 76, y: 382, size: 48 }, nest: { x: 82, y: 522, size: 42 }, springs: { x: 322, y: 690, size: 48 },
     temple: { x: 318, y: 822, size: 48 }, obsidian: { x: 76, y: 980, size: 44 }, cones: { x: 84, y: 1112, size: 50 },
   },
+  orbit: {
+    wheel: { x: 94, y: 212, size: 72 }, solar: { x: 92, y: 404, size: 58 }, wreck: { x: 52, y: 606, size: 34 }, satellite: { x: 344, y: 604, size: 34 },
+    dock: { x: 304, y: 800, size: 74 }, dish: { x: 308, y: 990, size: 52 }, shuttle: { x: 342, y: 1176, size: 36 },
+  },
 } as const satisfies Record<Theme, Record<string, Place>>;
 
 /** How far a place is from the middle of something: 1 is about the edge. */
@@ -97,8 +105,9 @@ export function awayFrom(place: Place, x: number, y: number): number {
 const RIVER_REACH = 46;
 const LAVA_REACH = 42;
 
-/** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. */
+/** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. In orbit there is only the rail. */
 export function groundX(theme: Theme, y: number): number {
+  if (theme === 'orbit') return railX(y);
   const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
   const space = (x: number): number =>
     Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : theme === 'volcano' ? Math.abs(x - lavaX(y)) - LAVA_REACH : Infinity, ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
@@ -259,5 +268,42 @@ const VOLCANO: Level = {
   ],
 };
 
-/** The levels that can be played so far, in order. */
-export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC, VOLCANO];
+const ORBIT: Level = {
+  theme: 'orbit',
+  boss: 'station',
+  bossHealth: 250,
+  waves: [
+    { at: 2, kind: 'light', path: 'eight', count: 8, gap: 0.34 },
+    { at: 7, kind: 'light', path: 'eight', count: 8, gap: 0.34, mirror: true, drop: 'power' },
+    { at: 11, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 13, kind: 'medium', path: 'hover', count: 1 },
+    { at: 13.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 17, kind: 'light', path: 'swoop', count: 7, gap: 0.32 },
+    { at: 19, kind: 'light', path: 'swoop', count: 7, gap: 0.32, mirror: true },
+    { at: 24, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 27, kind: 'ground', path: 'ground', count: 4, gap: 1.4 },
+    { at: 29, kind: 'light', path: 'cross', count: 7, gap: 0.3 },
+    { at: 31, kind: 'light', path: 'cross', count: 7, gap: 0.3, mirror: true },
+    { at: 34, kind: 'medium', path: 'down', count: 3, spread: 115, drop: 'shield' },
+    { at: 38, kind: 'light', path: 'whirl', count: 10, gap: 0.3 },
+    { at: 43, kind: 'medium', path: 'snake', count: 5, gap: 0.8, drop: 'power' },
+    { at: 46, kind: 'ground', path: 'ground', count: 4, gap: 1.4 },
+    { at: 49, kind: 'light', path: 'zigzag', count: 9, gap: 0.3 },
+    { at: 51, kind: 'medium', path: 'down', count: 2, spread: 220 },
+    { at: 55, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 57, kind: 'light', path: 'hook', count: 7, gap: 0.3 },
+    { at: 60, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true },
+    { at: 64, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
+    { at: 66, kind: 'medium', path: 'hover', count: 1 },
+    { at: 66.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'power' },
+    { at: 70, kind: 'light', path: 'eight', count: 10, gap: 0.28 },
+    { at: 73, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 77, kind: 'medium', path: 'down', count: 3, spread: 120 },
+    { at: 79, kind: 'light', path: 'down', count: 5, spread: 72 },
+    { at: 81, kind: 'light', path: 'swoop', count: 8, gap: 0.28, drop: 'power' },
+  ],
+};
+
+/** In the order in which they are played. */
+export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC, VOLCANO, ORBIT];
+export const LEVEL_COUNT = LEVELS.length;

@@ -2,13 +2,15 @@
 // then trees in three tones, and the landmarks on top.
 // Everything repeats after LANDSCAPE_LENGTH, so a landscape can scroll on forever.
 
-import { drawArcticDetail, drawArcticLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawOceanLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
+import { drawArcticDetail, drawArcticLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawOceanLandmarks, drawOrbitLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
 import { ISLANDS, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, lavaX, riverX } from './levels.ts';
 import type { Place, Theme } from './levels.ts';
 import { WIDTH } from './world.ts';
 
 export interface Scenery {
   ground: HTMLCanvasElement;
+  /** What hangs above the ground, and moves faster. */
+  front?: HTMLCanvasElement;
   /** Moving light on water. */
   shimmer?: HTMLCanvasElement;
   clouds: HTMLCanvasElement[];
@@ -347,7 +349,51 @@ function volcano(x: number, y: number): Color {
   return mix(ground, [204, 84, 66], (1 - step(13, lava, 0.8)) * 0.3 + (1 - step(24, lava, 0.8)) * 0.12);
 }
 
-const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic, volcano };
+// ---- Orbit ----
+
+const CYCLONE: Place = { x: 118, y: 655, size: 108 };
+const continentAt = smooth((x, y) => rough(x, y, 240, 401, 6) - 0.035);
+const drynessAt = smooth((x, y) => rough(x, y, 170, 411, 4));
+const windAt = smooth((x, y) => (rough(x, y, 130, 421, 3) - 0.5) * 110);
+/** Above 0.5 are clouds: long streaks, and one great storm. */
+const skyAt = smooth((x, y) => {
+  const wind = windAt(x, y);
+  const streaks = rough(x * 0.55 + wind, y + wind * 0.5, 62, 431, 5) * 0.9 + hills(x, y, 190, 437) * 0.36 - 0.2;
+  const away = awayFrom(CYCLONE, x, y);
+  if (away > 1.2) return streaks;
+  const turn = Math.atan2(y - CYCLONE.y, x - CYCLONE.x);
+  const arms = 0.5 + 0.5 * Math.sin(turn * 2 - Math.log(away + 0.06) * 5.5);
+  const storm = away < 0.075 ? 0 : ramp(1.1, 0.3, away) * 0.5 + arms * 0.34 * ramp(1.2, 0.85, away);
+  return streaks + (storm - streaks) * ramp(1.2, 0.8, away);
+});
+/** From 0 by day to 1 by night; the sun goes down at the right. */
+const nightAt = (x: number, y: number): number => ramp(238, 400, x + 34 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 2 + 1) + (hills(x, y, 90, 441) - 0.5) * 20);
+
+function orbit(x: number, y: number): Color {
+  const land = continentAt(x, y);
+  let color: Color;
+  if (land > 0.53) {
+    const dry = drynessAt(x, y);
+    const brush = hills(x, y, 13, 451) * 0.4 + land * 0.6;
+    const green = mix([64, 124, 88], [98, 154, 92], step(0.5, brush));
+    const sand = mix([196, 160, 108], [218, 188, 132], step(0.52, brush));
+    color = mix(mix(green, [150, 168, 100], step(0.53, dry)), sand, step(0.585, dry));
+    color = mix(color, [140, 118, 104], step(0.65, land));
+    if (land < 0.536) color = [226, 210, 164];
+  } else {
+    color = mix([20, 70, 142], [26, 88, 162], step(0.5, hills(x, y, 60, 455)));
+    color = mix(color, [40, 122, 186], step(0.475, land));
+    color = mix(color, [88, 184, 204], step(0.512, land));
+  }
+  // Clouds, and their shadow to the bottom right.
+  const sky = skyAt(x, y);
+  if (sky > 0.5) color = mix(mix([176, 198, 228], [212, 226, 243], step(0.535, sky)), [240, 246, 253], step(0.59, sky));
+  else if (skyAt(x - 5, y - 6) > 0.5) color = mix(color, [14, 30, 82], 0.38);
+  const night = nightAt(x, y);
+  return mix(color, [9, 15, 46], step(0.2, night, 0.03) * 0.3 + step(0.48, night, 0.03) * 0.3 + step(0.76, night, 0.03) * 0.22);
+}
+
+const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic, volcano, orbit };
 
 // ---- Trees and other details ----
 
@@ -484,9 +530,24 @@ function decorateVolcano(context: Context): void {
   });
 }
 
-const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic, volcano: decorateVolcano };
+/** The lights of the cities, where it is night. */
+function decorateOrbit(context: Context): void {
+  for (const { x, y, chance, kind } of spots(5.5, 461)) {
+    if (nightAt(x, y) < 0.5 || continentAt(x, y) < 0.54 || skyAt(x, y) > 0.49) continue;
+    // Together in cities, with a few in between.
+    if (chance > ramp(0.5, 0.68, hills(x, y, 32, 465)) * 0.8 + 0.05) continue;
+    context.fillStyle = 'rgb(255 176 74 / 0.3)';
+    context.beginPath();
+    context.arc(x, y, 1.6 + kind * 1.6, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = kind > 0.5 ? '#ffe3a0' : '#ffc76a';
+    context.fillRect(x - 0.5, y - 0.5, 0.9 + kind * 0.5, 0.9 + kind * 0.5);
+  }
+}
 
-const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)', volcano: 'rgb(40 24 92 / 0.12)' };
+const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic, volcano: decorateVolcano, orbit: decorateOrbit };
+
+const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)', volcano: 'rgb(40 24 92 / 0.12)', orbit: 'rgb(16 28 96 / 0.2)' };
 
 // ---- Pictures ----
 
@@ -506,8 +567,23 @@ function paint(canvas: HTMLCanvasElement, dot: (column: number, row: number, int
   context.putImageData(image, 0, 0);
 }
 
-/** The length can be less, for a small picture of the level. */
-export function createGround(theme: Theme, length = LANDSCAPE_LENGTH): HTMLCanvasElement {
+/** The stations around the Earth, without anything behind them. */
+function createFront(length = LANDSCAPE_LENGTH): HTMLCanvasElement {
+  const canvas = createCanvas(WIDTH * SHARP, length * SHARP);
+  const context = canvas.getContext('2d')!;
+  context.scale(SHARP, SHARP);
+  drawOrbitLandmarks(context);
+  return canvas;
+}
+
+/** A small picture of the level, from the start of the landscape. */
+export function createPreview(theme: Theme, length: number): HTMLCanvasElement {
+  const canvas = createGround(theme, length);
+  if (theme === 'orbit') canvas.getContext('2d')!.drawImage(createFront(length), 0, 0, WIDTH, length);
+  return canvas;
+}
+
+function createGround(theme: Theme, length = LANDSCAPE_LENGTH): HTMLCanvasElement {
   const colors = createCanvas(WIDTH * DETAIL, length * DETAIL);
   const landscape = LANDSCAPES[theme];
   paint(colors, (column, row, into, at) => {
@@ -578,7 +654,7 @@ const made = new Map<Theme, Scenery>();
 export function getScenery(theme: Theme): Scenery {
   let scenery = made.get(theme);
   if (!scenery) {
-    scenery = { ground: createGround(theme), clouds: createClouds(theme), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
+    scenery = { ground: createGround(theme), clouds: theme === 'orbit' ? [] : createClouds(theme), ...(theme === 'orbit' && { front: createFront() }), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
     // A landscape takes megabytes, so only the last two are kept.
     if (made.size > 1) made.delete([...made.keys()][0]!);
     made.set(theme, scenery);
