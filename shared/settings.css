@@ -1,0 +1,57 @@
+/* The settings dialog of the menu and the games. */
+
+dialog {
+  width: min(88vw, 380px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog::backdrop { background: rgb(10 5 20 / 0.65); }
+
+dialog[open] { animation: grow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+dialog[open]::backdrop { animation: fade 0.3s ease-out; }
+dialog.closing { animation: shrink 0.22s ease-in forwards; }
+dialog.closing::backdrop { animation: fade-out 0.22s ease-in forwards; }
+
+@keyframes grow { from { transform: scale(0.08); opacity: 0; } }
+@keyframes shrink { to { transform: scale(0.08); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] { animation-name: fade; }
+  dialog.closing { animation-name: fade-out; }
+}
+
+dialog form { display: grid; gap: 24px; padding: 24px; }
+
+dialog h2 { font-size: 1.4rem; }
+
+/* A name with its control beside it. */
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+dialog select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-active);
+}
+
+.done {
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--background);
+  font-weight: 700;
+}

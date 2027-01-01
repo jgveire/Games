@@ -6,7 +6,8 @@ Classic games for your phone: one installable web app that also works offline, i
 | --- | --- |
 | `index.html`, `menu/` | The menu |
 | `tic-tac-toe/` | Tic-tac-toe, against the computer or with two players |
-| `shared/` | Look, language, sound and storage for all games |
+| `space-rocks/` | Space Rocks: shoot the rocks before they hit your ship |
+| `shared/` | Look, settings dialog, language, sound and storage for all games |
 | `deploy/` | Runs the published image on the Statler server |
 
 ## Commands

@@ -1,0 +1,100 @@
+/* The screen is the playing field: nothing scrolls, and holding a finger selects nothing. */
+body {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#space { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+header { position: relative; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+header > .round { pointer-events: auto; }
+
+#mute[aria-pressed="true"] .sound-on,
+#mute[aria-pressed="false"] .sound-off { display: none; }
+
+#status { flex: 1; padding-left: 52px; text-align: center; }
+#score { font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#wave { min-height: 1.4em; color: var(--text-soft); font-size: 0.875rem; }
+
+#lives {
+  position: fixed;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: max(20px, env(safe-area-inset-left));
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#lives svg { width: 24px; stroke-width: 24; }
+#lives .window { stroke: var(--blue); }
+
+#bomb {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border: 2px solid var(--pink);
+  border-radius: 50%;
+  background: var(--tile);
+  color: var(--pink);
+}
+
+#bomb svg { width: 34px; }
+#bomb:active { background: var(--tile-active); }
+#bomb:disabled { opacity: 0.25; cursor: default; }
+
+#panel {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  width: min(88vw, 380px);
+  max-height: calc(100dvh - 32px);
+  height: fit-content;
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  border-radius: 24px;
+  background: var(--surface);
+  text-align: center;
+}
+
+h1 { font-size: 1.6rem; line-height: 1.2; }
+#new-best { color: var(--pink); font-weight: 600; }
+
+#results { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+#results dt { color: var(--text-soft); font-size: 0.875rem; }
+#results dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+
+#help { display: grid; gap: 8px; color: var(--text-soft); font-size: 0.9375rem; }
+#help ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+#help li { display: grid; gap: 2px; justify-items: center; font-size: 0.8125rem; }
+#help li svg { width: 32px; }
+.rapid { color: #ffd479; }
+.triple { color: #86e8b4; }
+.shield { color: var(--blue); }
+
+/* Shows how to play with what the player is using. */
+body.touch .keys,
+body:not(.touch) .touch { display: none; }
+
+/* Always in view, also when a low screen has to scroll. */
+#play {
+  position: sticky;
+  bottom: 0;
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--background);
+  font-weight: 700;
+}

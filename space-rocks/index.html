@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Space Rocks</title>
+  <meta name="theme-color" content="#1b1230">
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/space-rocks/style.css">
+</head>
+<body>
+  <canvas id="space" aria-hidden="true"></canvas>
+
+  <header>
+    <a class="round" href="/" aria-label="All games" data-label="back">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <div id="status">
+      <p id="score">0</p>
+      <p id="wave"></p>
+    </div>
+    <button id="mute" class="round" type="button" aria-label="Mute sound" data-label="mute" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
+        <path class="sound-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
+        <path class="sound-off" d="M16 9.5l5 5M21 9.5l-5 5"/>
+      </svg>
+    </button>
+    <button id="pause" class="round" type="button" aria-label="Pause" data-label="pause">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+    </button>
+  </header>
+
+  <div id="lives" role="img"></div>
+  <button id="bomb" type="button" aria-label="Smart bomb" data-label="bomb">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="14" r="7"/><path d="M15.5 8.5 18 6M18 6c1-1 2-1 3 0M8 14a3 3 0 0 1 3-3"/></svg>
+  </button>
+
+  <main id="panel">
+    <h1 id="panel-title"></h1>
+    <p id="new-best" hidden></p>
+    <dl id="results">
+      <div><dt data-text="score">Score</dt><dd id="final-score"></dd></div>
+      <div><dt data-text="best">Best</dt><dd id="best"></dd></div>
+    </dl>
+    <div id="help">
+      <p class="touch" data-text="touchAim"></p>
+      <p class="touch" data-text="touchBomb"></p>
+      <p class="keys" data-text="keysAim"></p>
+      <p class="keys" data-text="keysBomb"></p>
+      <p data-text="boosters"></p>
+      <ul>
+        <li class="rapid"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-6-5-1 0-6 5M1-5 6 0 1 5"/></svg><span data-text="rapid"></span></li>
+        <li class="triple"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0 7V-7M-5 7-8-4M5 7 8-4"/></svg><span data-text="triple"></span></li>
+        <li class="shield"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-8 7-5V0C7 4 4 7 0 9-4 7-7 4-7 0V-5z"/></svg><span data-text="shield"></span></li>
+      </ul>
+    </div>
+    <button id="play" type="button"></button>
+  </main>
+  <script type="module" src="/space-rocks/main.ts"></script>
+</body>
+</html>

@@ -15,3 +15,11 @@ export function save(key: string, value: string): void {
     // Not saved; the game goes on.
   }
 }
+
+export function remove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing was saved either.
+  }
+}

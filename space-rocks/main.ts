@@ -1,0 +1,229 @@
+import { currentLanguage, translatePage } from '../shared/language.ts';
+import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
+import type { Note } from '../shared/sound.ts';
+import { load, save } from '../shared/storage.ts';
+import { Picture } from './draw.ts';
+import { ROCKET } from './rocket.ts';
+import { TEXTS } from './texts.ts';
+import { World } from './world.ts';
+import type { GameEvent } from './world.ts';
+
+const BEST_KEY = 'space-rocks.best';
+/** Keeps a finger that is still aiming from starting the next game at once. */
+const PANEL_DELAY_MS = 900;
+
+const notes = (pitches: number[], gap: number, length: number, volume = 1): Note[] =>
+  pitches.map((pitch, index) => ({ pitch, at: index * gap, length, volume }));
+
+const ROCK_SOUNDS = { large: notes([110, 80], 0.05, 0.25), medium: notes([160, 120], 0.05, 0.18), small: notes([240, 180], 0.04, 0.12) };
+const SOUNDS: Record<Exclude<GameEvent['type'], 'rock'>, Note[]> = {
+  // Soft, because it is heard all the time.
+  shot: notes([700], 0, 0.05, 0.2),
+  ufoShot: notes([300, 260], 0.05, 0.1, 0.6),
+  ufo: notes([500, 400, 300, 200], 0.06, 0.15),
+  booster: notes([523, 659, 784], 0.07, 0.15),
+  bomb: notes([200, 150, 100, 70, 50], 0.07, 0.4),
+  shieldLost: notes([600, 300], 0.08, 0.2),
+  hit: notes([300, 200, 120], 0.1, 0.3),
+  over: notes([392, 330, 262, 196], 0.18, 0.35),
+  wave: notes([440, 587], 0.12, 0.18, 0.7),
+};
+
+const find = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
+const canvas = find<HTMLCanvasElement>('#space');
+const panel = find('#panel');
+const playButton = find<HTMLButtonElement>('#play');
+const pauseButton = find<HTMLButtonElement>('#pause');
+const muteButton = find<HTMLButtonElement>('#mute');
+const bombButton = find<HTMLButtonElement>('#bomb');
+
+const language = currentLanguage();
+const texts = TEXTS[language];
+const picture = new Picture(canvas);
+const keys = new Set<string>();
+
+let world = new World();
+let state: 'ready' | 'playing' | 'paused' | 'over' = 'ready';
+let best = readBest();
+let lastTime = 0;
+let frame = 0;
+let pointer: number | undefined;
+let aim: number | undefined;
+let shown = '';
+
+function readBest(): number {
+  const saved = Number(load(BEST_KEY));
+  return Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
+}
+
+/** On a phone the ship fires by itself; with a keyboard the space bar does. */
+function setTouch(touch: boolean): void {
+  document.body.classList.toggle('touch', touch);
+}
+const isTouch = (): boolean => document.body.classList.contains('touch');
+
+function resize(): void {
+  picture.resize();
+  world.resize(canvas.clientWidth, canvas.clientHeight);
+  if (!frame) picture.draw(world, 0);
+}
+
+function run(time: number): void {
+  // After a hiccup the game goes on where it was, instead of jumping ahead.
+  const seconds = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+  if (state === 'playing') {
+    const turn = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+    handle(world.step(seconds, { aim, turn, fire: isTouch() || keys.has('Space') }));
+  }
+  picture.draw(world, seconds);
+  frame = state === 'playing' || (state === 'over' && picture.isBusy) ? requestAnimationFrame(run) : 0;
+}
+
+function startRunning(): void {
+  if (frame) return;
+  lastTime = performance.now();
+  frame = requestAnimationFrame(run);
+}
+
+function handle(events: readonly GameEvent[]): void {
+  for (const event of events) play(event.type === 'rock' ? ROCK_SOUNDS[event.size] : SOUNDS[event.type]);
+  picture.show(events);
+  if (world.isOver) finish();
+  showStatus();
+}
+
+function startGame(): void {
+  world = new World();
+  world.resize(canvas.clientWidth, canvas.clientHeight);
+  goOn();
+}
+
+function goOn(): void {
+  state = 'playing';
+  stopAiming();
+  keys.clear();
+  panel.hidden = true;
+  // Otherwise the space bar would press the button again.
+  (document.activeElement as HTMLElement | null)?.blur();
+  showStatus();
+  startRunning();
+}
+
+function pause(): void {
+  if (state !== 'playing') return;
+  state = 'paused';
+  showStatus();
+  showPanel();
+}
+
+function finish(): void {
+  state = 'over';
+  const isBest = world.score > best;
+  if (isBest) {
+    best = world.score;
+    save(BEST_KEY, String(best));
+  }
+  setTimeout(() => showPanel(isBest), PANEL_DELAY_MS);
+}
+
+function showPanel(isBest = false): void {
+  find('#panel-title').textContent = { ready: texts.labels.title, playing: '', paused: texts.paused, over: texts.over }[state];
+  find('#new-best').textContent = texts.newBest;
+  find('#new-best').hidden = !isBest;
+  find('#results').hidden = state === 'ready' && !best;
+  find('#final-score').textContent = String(world.score);
+  find('#best').textContent = String(best);
+  find('#help').hidden = state === 'over';
+  playButton.textContent = { ready: texts.start, playing: '', paused: texts.resume, over: texts.again }[state];
+  panel.hidden = false;
+  playButton.focus({ preventScroll: true });
+}
+
+function showStatus(): void {
+  // The page only changes when something did, not in every frame.
+  const now = [world.score, world.wave, world.lives, world.hasBomb, state].join();
+  if (now === shown) return;
+  shown = now;
+  find('#score').textContent = String(world.score);
+  find('#wave').textContent = world.wave ? texts.wave(world.wave) : '';
+  const lives = find('#lives');
+  lives.ariaLabel = texts.lives(world.lives);
+  lives.innerHTML = `<svg class="icon" viewBox="126 68 260 324"><path d="${ROCKET.hull}"/><path class="window" d="${ROCKET.window}"/></svg>`.repeat(world.lives);
+  bombButton.disabled = !world.hasBomb || state !== 'playing';
+  pauseButton.disabled = state !== 'playing';
+}
+
+function dropBomb(): void {
+  if (state === 'playing') handle(world.useBomb());
+}
+
+// The ship points away from the finger, so the finger never covers the target.
+function aimFrom(event: PointerEvent): void {
+  const x = canvas.clientWidth / 2 - event.clientX;
+  const y = canvas.clientHeight / 2 - event.clientY;
+  if (Math.hypot(x, y) > 8) aim = Math.atan2(y, x);
+}
+
+function stopAiming(): void {
+  pointer = undefined;
+  aim = undefined;
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (pointer !== undefined) return;
+  if (event.pointerType !== 'mouse') setTouch(true);
+  pointer = event.pointerId;
+  canvas.setPointerCapture(pointer);
+  aimFrom(event);
+});
+canvas.addEventListener('pointermove', (event) => {
+  if (event.pointerId === pointer) aimFrom(event);
+});
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  canvas.addEventListener(type, (event) => {
+    if (event.pointerId === pointer) stopAiming();
+  });
+}
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+document.addEventListener('keydown', (event) => {
+  if (state !== 'playing' || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (['ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
+    event.preventDefault();
+    setTouch(false);
+    keys.add(event.code);
+  } else if (event.code === 'KeyB' && !event.repeat) {
+    dropBomb();
+  } else if (event.code === 'KeyP' || event.code === 'Escape') {
+    pause();
+  }
+});
+document.addEventListener('keyup', (event) => keys.delete(event.code));
+
+playButton.addEventListener('click', () => (state === 'paused' ? goOn() : startGame()));
+pauseButton.addEventListener('click', pause);
+bombButton.addEventListener('click', () => {
+  dropBomb();
+  bombButton.blur();
+});
+muteButton.addEventListener('click', () => {
+  setMuted(!isMuted());
+  muteButton.ariaPressed = String(isMuted());
+  muteButton.blur();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+window.addEventListener('blur', pause);
+window.addEventListener('resize', resize);
+// Before the click that starts the game, so its first sounds can be heard too.
+for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlockSound);
+
+translatePage(language, texts.labels);
+document.title = texts.labels.title;
+muteButton.ariaPressed = String(isMuted());
+setTouch(matchMedia('(pointer: coarse)').matches);
+resize();
+showStatus();
+showPanel();

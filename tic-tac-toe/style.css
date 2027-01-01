@@ -10,42 +10,39 @@ header {
   gap: 8px;
 }
 
-h1 { font-size: 1.25rem; text-align: center; }
+.heading { flex: 1; text-align: center; }
 
-.round {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface);
-  color: inherit;
-}
+/* The long Dutch name fits on one line on most phones. */
+h1 { font-size: min(1.25rem, 4.7vw); line-height: 1.2; }
 
-.round svg { width: 24px; }
+/* Keeps its height with 2 players, when there is no level to show. */
+#level { min-height: 1.4em; color: var(--text-soft); font-size: 0.875rem; }
 
 #mute[aria-pressed="true"] .sound-on,
 #mute[aria-pressed="false"] .sound-off { display: none; }
 
-#options { display: grid; gap: 8px; }
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  transition: opacity 0.15s;
+}
+
+fieldset:disabled { opacity: 0.35; }
+
+legend { margin-bottom: 8px; padding: 0; }
 
 .choices {
   display: flex;
-  min-width: 0;
-  margin: 0;
   padding: 4px;
-  border: 0;
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--tile);
 }
 
-/* Keeps its space, so the board doesn't jump. */
-#levels:disabled { visibility: hidden; }
+dialog .choices { background: var(--background); }
 
-.choices label { position: relative; flex: 1; cursor: pointer; }
+.choices label { position: relative; flex: 1; }
 
 .choices input {
   position: absolute;
@@ -61,11 +58,11 @@ h1 { font-size: 1.25rem; text-align: center; }
   min-height: 40px;
   border-radius: 10px;
   color: var(--text-soft);
-  font-size: 0.9375rem;
+  font-size: min(0.9375rem, 4.2vw);
 }
 
 .choices input:checked + span {
-  background: var(--surface-active);
+  background: var(--tile-active);
   color: var(--text);
   font-weight: 600;
 }
@@ -90,7 +87,7 @@ h1 { font-size: 1.25rem; text-align: center; }
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   /* Leaves room for the rest on a low screen. */
-  width: min(100%, max(220px, 100dvh - 400px));
+  width: min(100%, max(220px, 100dvh - 359px));
   margin: 0 auto;
 }
 
@@ -99,11 +96,11 @@ h1 { font-size: 1.25rem; text-align: center; }
   padding: 20%;
   border: 0;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--tile);
 }
 
 .cell[aria-disabled="true"] { cursor: default; }
-.cell:not([aria-disabled="true"]):active { background: var(--surface-active); }
+.cell:not([aria-disabled="true"]):active { background: var(--tile-active); }
 
 .cell svg { display: block; width: 100%; overflow: visible; }
 
@@ -129,6 +126,16 @@ h1 { font-size: 1.25rem; text-align: center; }
   1% { opacity: 1; }
   to { stroke-dashoffset: 0; }
 }
+
+#reset {
+  min-height: 48px;
+  border: 2px solid var(--surface-active);
+  border-radius: var(--radius);
+  background: none;
+}
+
+#reset.confirm { border-color: var(--pink); color: var(--pink); font-weight: 600; }
+#reset:disabled { color: var(--text-soft); cursor: default; }
 
 #next {
   min-height: 52px;

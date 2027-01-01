@@ -1,10 +1,11 @@
 import { currentLanguage, translatePage } from '../shared/language.ts';
+import '../shared/settings.ts';
 import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
 import type { Note } from '../shared/sound.ts';
 import { load, save } from '../shared/storage.ts';
 import { chooseMove, emptyBoard, freeCells, otherPlayer, winningLine } from './rules.ts';
 import type { Board, Level, Player } from './rules.ts';
-import { addResult, loadScore } from './scores.ts';
+import { addResult, loadScore, resetScores } from './scores.ts';
 import type { Mode } from './scores.ts';
 import { TEXTS } from './texts.ts';
 
@@ -28,9 +29,9 @@ const SOUNDS = {
 const find = <T extends Element>(selector: string): T => document.querySelector<T>(selector)!;
 const boardElement = find<HTMLElement>('#board');
 const strike = find<SVGElement>('#strike');
-const options = find<HTMLFormElement>('#options');
 const levels = find<HTMLFieldSetElement>('#levels');
 const nextButton = find<HTMLButtonElement>('#next');
+const resetButton = find<HTMLButtonElement>('#reset');
 const muteButton = find<HTMLButtonElement>('#mute');
 
 const language = currentLanguage();
@@ -45,7 +46,7 @@ let turn: Player = starter;
 let thinking: number | undefined;
 
 function readLevel(text: string | null): Level {
-  return text === 'medium' || text === 'hard' ? text : 'easy';
+  return text === 'easy' || text === 'hard' ? text : 'medium';
 }
 
 const mode = (): Mode => (friend ? 'friend' : level);
@@ -126,6 +127,7 @@ function render(): void {
   status.className = finished && !line ? '' : turn;
   nextButton.disabled = !finished;
 
+  find('#level').textContent = friend ? '' : texts.labels[level];
   const score = loadScore(mode());
   find('#name-x').textContent = friend ? 'X' : texts.you;
   find('#name-o').textContent = friend ? 'O' : texts.labels.computer;
@@ -149,13 +151,13 @@ function drawStrike(from: number, to: number): void {
 }
 
 function showOptions(): void {
-  for (const input of options.querySelectorAll('input')) {
+  for (const input of document.querySelectorAll<HTMLInputElement>('.choices input')) {
     input.checked = input.value === (input.name === 'level' ? level : friend ? 'friend' : 'computer');
   }
   levels.disabled = friend;
 }
 
-options.addEventListener('change', (event) => {
+document.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement;
   if (input.name === 'level') {
     level = readLevel(input.value);
@@ -174,6 +176,25 @@ nextButton.addEventListener('click', () => {
   startRound();
 });
 
+// Scores can't be brought back, so resetting takes a second tap. Closing the dialog cancels it.
+function showReset(state: 'start' | 'confirm' | 'done'): void {
+  resetButton.textContent = { start: texts.reset, confirm: texts.resetConfirm, done: texts.resetDone }[state];
+  resetButton.classList.toggle('confirm', state === 'confirm');
+  resetButton.disabled = state === 'done';
+}
+
+resetButton.addEventListener('click', (event) => {
+  if (event.detail > 1) return; // An accidental double tap doesn't confirm.
+  if (!resetButton.classList.contains('confirm')) {
+    showReset('confirm');
+    return;
+  }
+  resetScores();
+  showReset('done');
+  render();
+});
+find('#settings').addEventListener('close', () => showReset('start'));
+
 muteButton.addEventListener('click', () => {
   setMuted(!isMuted());
   muteButton.ariaPressed = String(isMuted());
@@ -186,4 +207,5 @@ translatePage(language, texts.labels);
 document.title = texts.labels.title;
 muteButton.ariaPressed = String(isMuted());
 showOptions();
+showReset('start');
 startRound();

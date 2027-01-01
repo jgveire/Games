@@ -1,9 +1,11 @@
 // The saved scores: one for each difficulty level and one for two players.
 
-import { load, save } from '../shared/storage.ts';
+import { load, remove, save } from '../shared/storage.ts';
 import type { Level, Player } from './rules.ts';
 
 export type Mode = Level | 'friend';
+const MODES: readonly Mode[] = ['easy', 'medium', 'hard', 'friend'];
+
 export type Score = Record<Player | 'draw', number>;
 
 const key = (mode: Mode): string => `tic-tac-toe.score.${mode}`;
@@ -26,4 +28,9 @@ export function addResult(mode: Mode, result: Player | 'draw'): void {
   const score = loadScore(mode);
   score[result]++;
   save(key(mode), JSON.stringify(score));
+}
+
+/** Clears the scores of every level and of two players. */
+export function resetScores(): void {
+  for (const mode of MODES) remove(key(mode));
 }

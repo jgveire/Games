@@ -1,5 +1,6 @@
 import { chooseLanguage, currentLanguage, languageChoice, translatePage } from '../shared/language.ts';
 import type { LanguageChoice } from '../shared/language.ts';
+import '../shared/settings.ts';
 import { TEXTS } from './texts.ts';
 
 const select = document.querySelector<HTMLSelectElement>('#language')!;

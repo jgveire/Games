@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#2a1e47"/>
-  <g fill="none" stroke-width="36" stroke-linecap="round">
-    <path stroke="#7fa8ff" d="M126 126 226 226M226 126 126 226M286 286 386 386M386 286 286 386"/>
-    <circle stroke="#ff86ab" cx="336" cy="176" r="53"/>
-    <circle stroke="#ff86ab" cx="176" cy="336" r="53"/>
+  <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2f1c5c"/>
+    <stop offset="1" stop-color="#6a3fb8"/>
+  </linearGradient>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <!-- Stays within the middle 80%, because phones cut the icon into their own shape. -->
+  <g transform="rotate(45 256 256)" fill="none" stroke="#f1ecfb" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 84C318 138 334 226 312 328H200C178 226 194 138 256 84Z"/>
+    <circle cx="256" cy="204" r="29" stroke="#7fa8ff"/>
+    <path d="M189 250 142 306V376L200 328M323 250 370 306V376L312 328"/>
+    <path stroke="#ff86ab" d="M228 366C228 396 240 414 256 432 272 414 284 396 284 366"/>
   </g>
 </svg>

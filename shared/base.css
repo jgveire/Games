@@ -2,7 +2,13 @@
 
 :root {
   color-scheme: dark;
+  /* The top of the gradient; also the theme color in the pages and the manifest. */
   --background: #1b1230;
+  --gradient-middle: #2f1c5c;
+  --gradient-end: #5b35a0;
+  /* See-through, so the gradient shows in the tiles too. */
+  --tile: rgb(170 125 255 / 0.15);
+  --tile-active: rgb(170 125 255 / 0.32);
   --surface: #2a1e47;
   --surface-active: #3d2d63;
   --text: #f1ecfb;
@@ -16,14 +22,22 @@
 
 [hidden] { display: none !important; }
 
-html { height: 100%; }
+html {
+  min-height: 100vh;
+  min-height: 100dvh;
+  /* iOS fills the status bar with the background color. The first layer gives the
+     whole top edge that same color, so there is no visible border. */
+  background-color: var(--background);
+  background-image:
+    linear-gradient(var(--background), transparent 30%),
+    linear-gradient(150deg, var(--background), var(--gradient-middle) 60%, var(--gradient-end));
+  background-repeat: no-repeat;
+}
 
 body {
-  min-height: 100%;
   margin: 0;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: var(--background);
   color: var(--text);
   font: 16px/1.4 system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -33,7 +47,7 @@ h1, h2, p { margin: 0; }
 
 button, select { font: inherit; color: inherit; }
 
-button { cursor: pointer; touch-action: manipulation; }
+button { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 
 :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 
@@ -45,6 +59,22 @@ button { cursor: pointer; touch-action: manipulation; }
   max-width: 440px;
   margin: 0 auto;
 }
+
+/* Buttons and links with only an icon. */
+.round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tile);
+  color: inherit;
+}
+
+.round svg { width: 24px; }
 
 .icon {
   fill: none;

@@ -8,6 +8,8 @@ export interface Note {
   /** Start and length in seconds. */
   at: number;
   length: number;
+  /** Compared to the other sounds: 1 unless given. */
+  volume?: number;
 }
 
 const KEY = 'games.muted';
@@ -33,7 +35,7 @@ export function unlockSound(): void {
 
 export function play(notes: readonly Note[]): void {
   if (muted || context?.state !== 'running') return;
-  for (const { pitch, at, length } of notes) {
+  for (const { pitch, at, length, volume = 1 } of notes) {
     const start = context.currentTime + at;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
@@ -41,7 +43,7 @@ export function play(notes: readonly Note[]): void {
     oscillator.frequency.value = pitch;
     // Fades in and out, because an abrupt start or stop clicks.
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(VOLUME, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(VOLUME * volume, start + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
     oscillator.connect(gain).connect(context.destination);
     oscillator.start(start);
