@@ -106,9 +106,9 @@ export const GEYSER_SECONDS = 0.5;
 const GEYSERS = Object.entries(LANDMARKS.moon).filter(([name]) => name.startsWith('geyser')).map(([, place]) => place);
 export const CANNON = {
   /** Almost a whole pass of hits with the best guns, whatever the difficulty. */
-  health: 165, points: 3000, reload: 5, charge: 1.1, size: 33,
+  health: 165, points: 3000, reload: 4, charge: 1.1, size: 33,
   /** How fast it turns, in radians per second. */
-  turn: 0.4,
+  turn: 0.6,
   /** The ends of its barrels, and how fast the shells are. */
   reach: 52, side: 11, speed: 1.9, radius: 9,
 };
