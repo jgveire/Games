@@ -1,12 +1,12 @@
 // Draws the world: the landscape below, then everything that flies, then light and explosions.
 
 import { LANDSCAPE_LENGTH, LEVELS } from './levels.ts';
-import type { Kind, Theme } from './levels.ts';
+import type { Kind, Point, Theme } from './levels.ts';
 import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, DIVE, DIVE_SIZE, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
 import type { Boss, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -21,16 +21,16 @@ interface Particle {
 /** Sharper than this costs speed and can't be seen. */
 const MAX_DENSITY = 2;
 const MAX_PARTICLES = 320;
-const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2 };
+const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2, rock: 0.9 };
 const CLOUD_DISTANCE = 460;
-/** The Earth is much farther away than the space stations. */
-const EARTH_SPEED = 0.3;
+/** The Earth and the stars are much farther away than the stations and asteroids. */
+const FAR_SPEED = 0.3;
 /** Fast, but slow enough to see which way they turn. */
 const ROTOR_SPEED = 20;
 
 /** Where the engines are: beside the middle, and how far back. */
 type Engines = readonly (readonly [side: number, back: number, width: number, length: number])[];
-const EXHAUSTS: Record<Theme, Partial<Record<Kind, { engines: Engines; image: 'exhaust' | 'flame' }>>> = {
+const EXHAUSTS: Record<Theme, Partial<Record<Kind, { engines: Engines; image: 'exhaust' | 'flame' | 'green' | 'pink' }>>> = {
   earth: {
     light: { engines: [[5.5, 15, 6, 17]], image: 'exhaust' },
     heavy: { engines: [[21, 14, 10, 18], [35, 15, 9, 16]], image: 'exhaust' },
@@ -50,13 +50,31 @@ const EXHAUSTS: Record<Theme, Partial<Record<Kind, { engines: Engines; image: 'e
     light: { engines: [[4.4, 15, 6, 18]], image: 'flame' },
     heavy: { engines: [[14, 38, 11, 26], [33, 30, 11, 22]], image: 'flame' },
   },
+  asteroids: {
+    light: { engines: [[4.4, 15, 6, 17]], image: 'flame' },
+    heavy: { engines: [[14, 36, 11, 24], [31, 36, 11, 24]], image: 'flame' },
+  },
+  moon: {
+    light: { engines: [[4, 14, 6, 16]], image: 'flame' },
+    heavy: { engines: [[12, 36, 11, 24], [27, 36, 11, 24]], image: 'flame' },
+  },
+  jungle: { heavy: { engines: [[11, 39, 11, 20], [25, 39, 11, 20]], image: 'green' } },
+  mothership: {
+    light: { engines: [[4.6, 16, 6, 18]], image: 'pink' },
+    heavy: { engines: [[12, 36, 11, 24], [27, 36, 11, 24], [42, 30, 11, 20]], image: 'pink' },
+  },
 };
 /** What drifts by: snow, ash with glowing bits in it, or dust in space. */
 const FLAKES: Partial<Record<Theme, readonly string[]>> = {
   arctic: ['rgb(255 255 255 / 0.85)'],
   volcano: ['rgb(186 178 194 / 0.6)', 'rgb(186 178 194 / 0.6)', 'rgb(255 158 62 / 0.9)'],
   orbit: ['rgb(214 232 255 / 0.75)'],
+  asteroids: ['rgb(226 206 220 / 0.7)'],
+  moon: ['rgb(255 255 255 / 0.9)'],
+  jungle: ['rgb(140 255 214 / 0.85)', 'rgb(255 156 226 / 0.8)', 'rgb(214 255 140 / 0.8)'],
 };
+/** Here the ground is too far away for shadows. */
+const IN_SPACE: readonly Theme[] = ['orbit', 'asteroids'];
 const BOSS_ENGINES: Engines = [[32, 24, 15, 30], [50, 27, 15, 27], [70, 24, 15, 24]];
 
 export class Picture {
@@ -127,6 +145,12 @@ export class Picture {
         this.blast(event.x, event.y, 1.8);
         this.ring(event.x, event.y, 62, 0.35);
         this.shake = Math.max(this.shake, 0.2);
+      } else if (event.type === 'geyser') {
+        this.add('snow', event.x, event.y, 14, 170, 0.9, 34);
+        this.ring(event.x, event.y, 62, 0.35);
+      } else if (event.type === 'burst') {
+        this.add('snow', event.x, event.y, 6, 110, 0.5, 20);
+        this.ring(event.x, event.y, 34, 0.25);
       } else if (event.type === 'strike') {
         this.shake = 0.3;
       } else if (event.type === 'angry' && world.boss) {
@@ -210,6 +234,10 @@ export class Picture {
     if (world.boss) this.drawBoss(world.boss, world, sprites);
     for (const enemy of world.enemies) {
       if (enemy.kind === 'ground') continue;
+      if (enemy.kind === 'rock') {
+        this.sprite(this.rock(enemy, sprites), enemy.x, enemy.y, this.rockAngle(enemy), enemy.flash > 0);
+        continue;
+      }
       // Only the small ones turn with their path.
       const angle = enemy.kind === 'light' ? enemy.angle : 0;
       this.drawBehind(enemy, angle, sprites);
@@ -230,8 +258,17 @@ export class Picture {
     // On top of everything: what can hit you must always be visible.
     if (world.boss) this.drawBeams(world.boss, world);
     this.drawFire(world, sprites);
-    for (const { x, y, radius, look } of world.bullets) {
+    for (const { x, y, radius, look, fuse } of world.bullets) {
       if (look === 'fire') continue;
+      if (look === 'crystal' || look === 'spore') {
+        const thing = sprites.part(look);
+        const size = look === 'spore' ? 52 : 78;
+        context.drawImage(sprites.danger, x - size / 2, y - size / 2, size, size);
+        // It trembles just before it bursts.
+        const grown = fuse === undefined ? 1 : 1 + Math.max(0, 0.4 - fuse) * (0.5 + 0.4 * Math.sin(this.time * 50));
+        this.image(thing.image, thing, x, y, this.time * (look === 'spore' ? 1.4 : 3) + radius, grown);
+        continue;
+      }
       if (look === 'ice') {
         const ice = sprites.part('icicle');
         context.drawImage(sprites.danger, x - 36, y - 36, 72, 72);
@@ -277,6 +314,42 @@ export class Picture {
     if (this.theme === 'volcano' && enemy.kind === 'medium') this.drawWings(enemy, 0, [[6, 0, 0]], 1, 7, sprites, 'feathers');
     if (this.theme === 'volcano' && enemy.kind === 'heavy') this.drawWings(enemy, 0, [[31, -17, 0.25], [30, 17, -0.25]], 1, 4, sprites, 'paddle');
     if (this.theme === 'orbit' && enemy.kind === 'medium') this.drawPanels(enemy, sprites);
+    if (this.theme === 'asteroids' && enemy.kind === 'medium') {
+      const saw = sprites.part('saw');
+      this.image(saw.image, saw, enemy.x, enemy.y + 15, enemy.time * 9);
+    }
+    if (this.theme === 'moon' && enemy.kind === 'medium') {
+      const prism = sprites.part('prism');
+      this.image(prism.image, prism, enemy.x, enemy.y, enemy.time * 1.5);
+    }
+    if (this.theme === 'mothership' && enemy.kind === 'medium') {
+      const halo = sprites.part('halo');
+      this.image(halo.image, halo, enemy.x, enemy.y, enemy.time * 3.2);
+    }
+    if (this.theme === 'jungle' && enemy.kind === 'light') this.drawWings(enemy, angle, [[22, 1, -0.3], [19, -4, -0.75]], 0.72, 60, sprites, 'waspWing');
+    if (this.theme === 'jungle' && enemy.kind === 'medium') this.drawVines(enemy, sprites);
+  }
+
+  private rock({ offset }: Enemy, sprites: Sprites): Sprite {
+    return sprites.part(Math.abs(Math.round(offset)) % 2 ? 'rock' : 'rock2');
+  }
+  /** Each one tumbles in its own way. */
+  private rockAngle = ({ offset, time }: Enemy): number => offset + time * (offset > 0 ? 0.9 : -0.7);
+
+  /** They trail behind a pod. */
+  private drawVines({ x, y, time }: Enemy, sprites: Sprites): void {
+    const vine = sprites.part('vine');
+    for (let i = 0; i < 4; i++) {
+      let angle = (i - 1.5) * 0.35;
+      let [vineX, vineY] = [x + (i - 1.5) * 7, y - 12];
+      for (let j = 0; j < 8; j++) {
+        const size = 1.15 - j * 0.08;
+        this.image(vine.image, vine, vineX, vineY, angle, size);
+        angle += Math.sin(time * 2.6 - j * 0.7 + i * 1.4) * 0.24;
+        vineX += Math.sin(angle) * 7 * size;
+        vineY -= Math.cos(angle) * 7 * size;
+      }
+    }
   }
 
   /** What moves above an enemy: rotors and a tail. */
@@ -303,7 +376,7 @@ export class Picture {
       }
     };
     // One pixel over the next one, so nothing shows in between while the picture shakes.
-    draw(ground, topRow(world.distance * (front ? EARTH_SPEED : 1)), 1 / this.scale);
+    draw(ground, topRow(world.distance * (front ? FAR_SPEED : 1)), 1 / this.scale);
     if (front) draw(front, topRow(world.distance));
     if (!shimmer) return;
     // Two layers that slide over each other make the light dance.
@@ -340,14 +413,15 @@ export class Picture {
   /** The shadows on the ground show how high everything flies. */
   private drawShadows(world: World, sprites: Sprites): void {
     // The Earth is too far away.
-    if (this.theme === 'orbit') return;
+    if (IN_SPACE.includes(this.theme)) return;
     const { context } = this;
     context.globalAlpha = 0.26;
     const shadow = (sprite: Sprite, x: number, y: number, angle: number, height: number, wide = 1): void => {
       this.image(sprite.shadow, sprite, x + height, y + height * 1.2, angle, 0.85, wide);
     };
     for (const enemy of world.enemies) {
-      if (enemy.kind !== 'ground') shadow(sprites.enemies[enemy.kind], enemy.x, enemy.y, enemy.kind === 'light' ? enemy.angle : 0, 24, this.wingWidth(enemy));
+      if (enemy.kind === 'rock') shadow(this.rock(enemy, sprites), enemy.x, enemy.y, this.rockAngle(enemy), 24);
+      else if (enemy.kind !== 'ground') shadow(sprites.enemies[enemy.kind], enemy.x, enemy.y, enemy.kind === 'light' ? enemy.angle : 0, 24, this.wingWidth(enemy));
     }
     if (world.boss && world.boss.kind !== 'kraken' && world.boss.kind !== 'worm') shadow(sprites.boss, world.boss.x, world.boss.y, 0, 34);
     if (world.state !== 'lost') shadow(this.ship(world, sprites), world.ship.x, world.ship.y, 0, 24);
@@ -414,6 +488,14 @@ export class Picture {
       this.drawDragon(boss, sprites);
     } else if (boss.kind === 'station') {
       this.drawStation(boss, world, sprites);
+    } else if (boss.kind === 'giant') {
+      this.drawGiant(boss, sprites);
+    } else if (boss.kind === 'spider') {
+      this.drawSpider(boss, sprites);
+    } else if (boss.kind === 'queen') {
+      this.drawQueen(boss, sprites);
+    } else if (boss.kind === 'core') {
+      this.drawCore(boss, sprites);
     } else {
       if (boss.kind === 'kraken') this.drawArms(boss, sprites);
       else this.drawExhaust(boss, 0, BOSS_ENGINES, sprites.exhaust);
@@ -502,7 +584,7 @@ export class Picture {
   }
 
   /** Wings that beat too fast to see: at the given places beside the middle, each with its own angle. */
-  private drawWings({ x, y, time }: Enemy, angle: number, places: readonly (readonly [side: number, back: number, turn: number])[], size: number, speed: number, sprites: Sprites, name: 'wing' | 'flipper' | 'feathers' | 'paddle' = 'wing'): void {
+  private drawWings({ x, y, time }: Enemy, angle: number, places: readonly (readonly [side: number, back: number, turn: number])[], size: number, speed: number, sprites: Sprites, name: 'wing' | 'flipper' | 'feathers' | 'paddle' | 'waspWing' = 'wing'): void {
     const { context } = this;
     const { image, width, height } = sprites.part(name);
     places.forEach(([side, back, turn], i) => {
@@ -680,6 +762,101 @@ export class Picture {
     }
   }
 
+  /** A part that reaches from one place to the next. */
+  private limb({ image, width }: Sprite, [fromX, fromY]: Point, [toX, toY]: Point, size = 1): void {
+    const { context } = this;
+    context.save();
+    context.translate(fromX, fromY);
+    context.rotate(Math.atan2(fromX - toX, toY - fromY));
+    context.drawImage(image, (-width * size) / 2, 0, width * size, Math.hypot(toX - fromX, toY - fromY));
+    context.restore();
+  }
+
+  private giantDrill(sprites: Sprites): Sprite {
+    return sprites.part((['giantDrill', 'giantDrill2', 'giantDrill3'] as const)[Math.floor(this.time * 16) % 3]!);
+  }
+
+  private drawGiant(boss: Boss, sprites: Sprites): void {
+    const { x, y } = boss;
+    const arm = sprites.part('giantArm');
+    const drill = this.giantDrill(sprites);
+    const speed = boss.angry ? 3.2 : 1.8;
+    const saw = sprites.part('saw');
+    for (const side of [-1, 1]) this.image(saw.image, saw, x + side * 84, y - 38, this.time * 11 * side, 1.15);
+    for (const side of [-1, 1]) {
+      const swing = Math.sin(this.time * speed + side);
+      const shoulder = [x + side * 72, y - 4] as const;
+      const elbow = [x + side * (100 + swing * 5), y + 36] as const;
+      const hand = [x + side * (80 + swing * 11), y + 78 + swing * 7] as const;
+      this.limb(arm, elbow, hand);
+      this.image(drill.image, drill, hand[0], hand[1] + 20, side * (0.14 - swing * 0.12));
+      this.limb(arm, shoulder, elbow, 1.15);
+    }
+    this.sprite(sprites.boss, x, y, 0, boss.flash > 0);
+  }
+
+  /** Eight legs that step one after the other. */
+  private drawSpider(boss: Boss, sprites: Sprites): void {
+    const { x, y } = boss;
+    const [thigh, shin] = [sprites.part('spiderThigh'), sprites.part('spiderShin')];
+    const speed = boss.angry ? 7 : 4;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const step = Math.sin(this.time * speed + i * 2.2 + (side > 0 ? Math.PI : 0));
+        const lift = Math.max(0, Math.cos(this.time * speed + i * 2.2 + (side > 0 ? Math.PI : 0))) * 5;
+        const hip = [x + side * 22, y - 8 + i * 11] as const;
+        const foot = [x + side * ([88, 112, 110, 78][i]! - lift), y + [-82, -32, 44, 92][i]! + step * 9] as const;
+        const knee = [x + side * [64, 76, 74, 62][i]!, y + [-50, -38, 6, 34][i]! + step * 4] as const;
+        this.limb(shin, knee, foot, 1.1);
+        this.limb(thigh, hip, knee, 1.05);
+      }
+    }
+    this.sprite(sprites.boss, x, y, 0, boss.flash > 0);
+  }
+
+  private drawQueen(boss: Boss, sprites: Sprites): void {
+    const { context } = this;
+    const tail = sprites.part('queenTail');
+    let [tailX, tailY, angle] = [boss.x, boss.y - 54, 0];
+    for (let i = 0; i < 7; i++) {
+      const size = [0.9, 1.15, 1.25, 1.2, 1.05, 0.8, 0.5][i]!;
+      this.image(tail.image, tail, tailX, tailY, angle, size);
+      angle += Math.sin(this.time * 1.8 - i * 0.5) * 0.1;
+      tailX += Math.sin(angle) * 17 * size;
+      tailY -= Math.cos(angle) * 17 * size;
+    }
+    const wing = sprites.part('queenWing');
+    for (const [back, turn, size] of [[-34, -0.55, 0.82], [-22, -0.05, 1]] as const) {
+      for (const side of [-1, 1]) {
+        context.save();
+        context.translate(boss.x + side * 16, boss.y + back);
+        context.scale(side * size, size);
+        context.rotate(turn + Math.sin(this.time * (boss.angry ? 46 : 34) + back) * 0.13);
+        context.drawImage(wing.image, -wing.width / 2, -wing.height / 2, wing.width, wing.height);
+        context.restore();
+      }
+    }
+    this.sprite(sprites.boss, boss.x, boss.y, 0, boss.flash > 0);
+  }
+
+  private drawCore(boss: Boss, sprites: Sprites): void {
+    const { context } = this;
+    const guards = guardsAround(boss);
+    const frame = sprites.part('coreFrame');
+    this.image(frame.image, frame, boss.x, boss.y, (guards[0]?.angle ?? 0) + Math.PI / 2);
+    this.sprite(sprites.boss, boss.x, boss.y, 0, boss.flash > 0);
+    // Its heart beats, faster when it is angry.
+    const size = 74 + Math.sin(this.time * (boss.angry ? 9 : 4)) * 14;
+    context.globalCompositeOperation = 'lighter';
+    context.drawImage(sprites.pink, boss.x - size / 2, boss.y - size / 2, size, size);
+    context.globalCompositeOperation = 'source-over';
+    for (const { x, y, angle, health } of guards) {
+      if (health <= 0) continue;
+      const plate = sprites.part(health < 6 ? 'crackedPlate' : 'corePlate');
+      this.image(plate.image, plate, x, y, angle);
+    }
+  }
+
   private drawDragon(boss: Boss, sprites: Sprites): void {
     const { context } = this;
     const beat = Math.sin(this.time * (boss.angry ? 5.5 : 3.4));
@@ -716,8 +893,8 @@ export class Picture {
   /** A circle where a burning rock comes down, and the rock itself. */
   private drawImpacts(world: World, sprites: Sprites): void {
     const { context } = this;
-    const rock = sprites.part('meteor');
-    for (const { x, y, time } of world.impacts) {
+    for (const { x, y, time, isGeyser } of world.impacts) {
+      if (isGeyser && time > IMPACT_WARNING) continue;
       const part = Math.min(1, time / IMPACT_WARNING);
       context.beginPath();
       context.arc(x, y, IMPACT_SIZE, 0, Math.PI * 2);
@@ -730,7 +907,12 @@ export class Picture {
       context.arc(x, y, IMPACT_SIZE * part, 0, Math.PI * 2);
       context.stroke();
     }
-    for (const { x, y, time } of world.impacts) {
+    for (const { x, y, time, isGeyser } of world.impacts) {
+      if (isGeyser) {
+        this.drawGeyser(x, y, time - IMPACT_WARNING, sprites);
+        continue;
+      }
+      const rock = sprites.part('meteor');
       const left = Math.max(0, 1 - time / IMPACT_WARNING);
       const [rockX, rockY] = [x + left * 150, y - left * 620];
       context.globalCompositeOperation = 'lighter';
@@ -743,6 +925,22 @@ export class Picture {
       context.globalCompositeOperation = 'source-over';
       this.image(rock.image, rock, rockX, rockY, this.time * 4 + x, 1 + left * 0.5);
     }
+  }
+
+  /** First some steam, then a column of ice water; seen from above it becomes wide. */
+  private drawGeyser(x: number, y: number, time: number, { foam }: Sprites): void {
+    const { context } = this;
+    const part = Math.max(0, time / GEYSER_SECONDS);
+    const count = time < 0 ? 5 : 20;
+    for (let i = 0; i < count; i++) {
+      const turn = i * 2.4;
+      const moment = (this.time * (time < 0 ? 1.2 : 2.6) + i / count) % 1;
+      const away = moment * (time < 0 ? 16 : IMPACT_SIZE * 0.9);
+      const size = time < 0 ? 12 + moment * 16 : 30 + moment * 34;
+      context.globalAlpha = (1 - moment) * (time < 0 ? 0.6 : 0.95) * (part > 0.6 ? (1 - part) / 0.4 : 1);
+      context.drawImage(foam, x + Math.cos(turn) * away - size / 2, y + Math.sin(turn) * away - size / 2, size, size);
+    }
+    context.globalAlpha = 1;
   }
 
   private drawWorm(boss: Boss, sprites: Sprites): void {
@@ -830,13 +1028,34 @@ export class Picture {
         context.fillRect(x + 20.5, 0, 1.5, world.height);
         continue;
       }
+      if (world.boss?.kind === 'core') {
+        this.drawColumn(x, (time - STRIKE_WARNING) / STRIKE_SECONDS, world.height);
+        continue;
+      }
       // Shoots down, and back up at the end.
       const part = (time - STRIKE_WARNING) / STRIKE_SECONDS;
       const length = (world.height + 60) * Math.min(1, part * 7, (1 - part) * 5);
+      if (world.boss?.kind === 'giant') {
+        const arm = sprites.part('giantArm');
+        for (let y = -40; y < length - 60; y += 40) this.limb(arm, [x, y], [x, y + 46]);
+        const drill = this.giantDrill(sprites);
+        this.image(drill.image, drill, x, length - 40, 0);
+        continue;
+      }
       for (let y = -20; y < length; y += 17) {
         const size = 52 * (1 - (y / (world.height + 60)) * 0.45);
         context.drawImage(sprites.part('tentacle').image, x + Math.sin(y * 0.02 + time * 9) * 5 - size / 2, y - size / 2, size, size);
       }
+    }
+  }
+
+  /** Energy from the core. */
+  private drawColumn(x: number, part: number, height: number): void {
+    const { context } = this;
+    const wide = 40 * Math.min(1, part * 8, (1 - part) * 4) * (0.94 + Math.random() * 0.12);
+    for (const [size, color] of [[1.5, 'rgb(214 80 255 / 0.3)'], [1, '#6a12a8'], [0.84, '#d050ff'], [0.42, '#ffeaff']] as const) {
+      context.fillStyle = color;
+      context.fillRect(x - (wide * size) / 2, 0, wide * size, height);
     }
   }
 

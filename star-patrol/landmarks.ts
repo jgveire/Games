@@ -1,7 +1,7 @@
 // What stands in the landscapes: trees, buildings and boats, seen from above and painted in flat colors.
 // The sun is at the top left, so every shadow falls to the bottom right.
 
-import { LANDMARKS, railX } from './levels.ts';
+import { LANDMARKS, cartX, railX } from './levels.ts';
 
 type Context = CanvasRenderingContext2D;
 type Points = readonly (readonly [x: number, y: number])[];
@@ -1350,4 +1350,691 @@ export function drawOrbitLandmarks(context: Context): void {
   dock(context);
   dish(context);
   shuttle(context);
+}
+
+// ---- Asteroid belt ----
+
+type Rock = readonly [light: string, middle: string, dark: string];
+const ROCK: Rock = ['#9f93b4', '#7a7094', '#4d456c'];
+/** In the haze, so nobody takes them for the rocks that fall. */
+const HAZY_ROCK: Rock = ['#625a92', '#4c4579', '#332d5a'];
+
+const rockEdge = (x: number, y: number, size: number, turn: number): Points => Array.from({ length: 24 }, (_, i) => {
+  const angle = (i * Math.PI) / 12;
+  const away = size * (0.9 + 0.07 * Math.sin(angle * 3 + turn) + 0.05 * Math.sin(angle * 5 + turn * 2) + 0.03 * Math.sin(i * 2.7 + turn));
+  return [x + Math.cos(angle) * away, y + Math.sin(angle) * away] as const;
+});
+
+/** A flying mountain, light at the top left. */
+function asteroid(context: Context, x: number, y: number, size: number, turn: number, [light, middle, dark]: Rock = ROCK): void {
+  const edge = rockEdge(x, y, size, turn);
+  area(context, rockEdge(x, y, size + 1.6, turn), SPACE.ink);
+  context.save();
+  context.beginPath();
+  for (const point of edge) context.lineTo(...point);
+  context.clip();
+  context.fillStyle = dark;
+  context.fillRect(x - size * 2, y - size * 2, size * 4, size * 4);
+  area(context, rockEdge(x - size * 0.13, y - size * 0.13, size, turn), middle);
+  area(context, rockEdge(x - size * 0.34, y - size * 0.36, size * 0.68, turn + 1), light);
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 2.4 + turn;
+    const away = size * (0.45 + (i % 4) * 0.14);
+    const wide = size * (0.05 + (i % 3) * 0.035);
+    const [cx, cy] = [x + Math.cos(angle) * away, y + Math.sin(angle) * away];
+    disc(context, cx + 0.9, cy + 0.9, wide + 0.5, light);
+    disc(context, cx, cy, wide, dark);
+    disc(context, cx + wide * 0.25, cy + wide * 0.25, wide * 0.66, middle);
+  }
+  context.restore();
+}
+
+/** Far away, in the haze of the nebula. */
+export function drawFarRock(context: Context, x: number, y: number, size: number, turn: number): void {
+  area(context, rockEdge(x, y, size, turn), '#2b2652');
+  area(context, rockEdge(x - size * 0.18, y - size * 0.18, size * 0.76, turn), '#473c70');
+  area(context, rockEdge(x - size * 0.34, y - size * 0.34, size * 0.38, turn), '#6a5788');
+}
+
+/** A track on sleepers, for the mine carts. */
+function track(context: Context): void {
+  const points: [number, number][] = [];
+  for (let y = -30; y <= 1230; y += 6) points.push([cartX(y), y]);
+  for (const [width, color] of [[9, SPACE.ink], [6, SPACE.dark]] as const) line(context, points, width, color);
+  for (let y = -25; y < 1230; y += 10) {
+    const angle = Math.atan2(cartX(y + 4) - cartX(y - 4), -8);
+    part(context, cartX(y), y, 27, 3.6, '#a87850', -angle + Math.PI);
+  }
+  for (const side of [-8, 8]) for (const [width, color] of [[4, SPACE.ink], [2.2, SPACE.light]] as const) line(context, points.map(([x, y]) => [x + side, y] as const), width, color);
+  for (let y = 30; y < 1200; y += 60) for (const side of [-1, 1]) disc(context, cartX(y) + side * 14, y, 1.7, y % 120 ? '#ffb75a' : SPACE.glow);
+}
+
+/** From the track to an asteroid. */
+function siding(context: Context, y: number, to: number): void {
+  const from = cartX(y);
+  part(context, (from + to) / 2, y, Math.abs(from - to), 9, SPACE.steel);
+  for (let x = Math.min(from, to) + 6; x < Math.max(from, to) - 4; x += 9) part(context, x, y, 2, 9, SPACE.dark);
+}
+
+/** Yellow and black stripes. */
+function hazard(context: Context, x: number, y: number, width: number, height: number): void {
+  context.save();
+  context.beginPath();
+  context.rect(x - width / 2, y - height / 2, width, height);
+  context.clip();
+  context.fillStyle = '#f0b43c';
+  context.fillRect(x - width / 2, y - height / 2, width, height);
+  for (let i = -width; i < width; i += 7) area(context, [[x + i, y - height], [x + i + 3.5, y - height], [x + i + 3.5 - height, y + height], [x + i - height, y + height]], SPACE.ink);
+  context.restore();
+}
+
+function port(context: Context): void {
+  const { x, y } = LANDMARKS.asteroids.port;
+  siding(context, y, x);
+  asteroid(context, x, y, 62, 0.6);
+  part(context, x - 2, y, 62, 66, SPACE.steel);
+  for (const [dx, dy] of [[-15, -15], [15, -15], [-15, 17]] as const) {
+    disc(context, x - 2 + dx, y + dy, 13, SPACE.dark);
+    ring(context, x - 2 + dx, y + dy, 10.5, 1.6, '#f0b43c');
+  }
+  hazard(context, x - 2, y + 30, 60, 4);
+  // Two freighters have landed.
+  for (const [dx, dy, color] of [[-17, -15, '#e5822e'], [13, -15, '#4fb0a4']] as const) {
+    area(context, [[x + dx, y + dy - 14], [x + dx + 6, y + dy - 5], [x + dx + 8, y + dy + 9], [x + dx - 8, y + dy + 9], [x + dx - 6, y + dy - 5]], SPACE.ink);
+    area(context, [[x + dx, y + dy - 12], [x + dx + 4.6, y + dy - 4], [x + dx + 6.4, y + dy + 7.6], [x + dx - 6.4, y + dy + 7.6], [x + dx - 4.6, y + dy - 4]], color);
+    part(context, x + dx, y + dy + 2, 6, 6, SPACE.white);
+  }
+  part(context, x + 14, y + 16, 18, 15, SPACE.white);
+  disc(context, x + 14, y + 16, 4.4, '#26335c');
+  disc(context, x + 13, y + 15, 2, SPACE.glow);
+}
+
+/** An open pit, in steps, with blue ore at the bottom. */
+function mine(context: Context): void {
+  const { x, y } = LANDMARKS.asteroids.mine;
+  siding(context, y, x);
+  asteroid(context, x, y, 76, 2.2);
+  ['#5f567c', '#7c7296', '#524a70', '#6b6288', '#433b60', '#564d76', '#2a2444'].forEach((color, i) => area(context, rockEdge(x - 6 + i * 0.5, y + i * 0.5, 50 - i * 6, 1), color));
+  for (let i = 0; i < 9; i++) peak(context, x - 4 + Math.cos(i * 2.4) * i * 1.5, y + 2 + Math.sin(i * 2.4) * i * 1.5, 3.4, i, CRYSTAL, 5);
+  // A road down, and a crane over the edge.
+  for (let i = 0; i < 9; i++) ring(context, x - 5, y + 1, 45 - i * 2.6, 3, '#c9b09c', i * 0.5 - 0.4, i * 0.5 + 0.14);
+  part(context, x + 40, y - 18, 19, 19, '#e5822e');
+  part(context, x + 17, y - 9, 56, 5, '#f0b43c', -0.38);
+  for (let i = 0; i < 6; i++) part(context, x - 4 + i * 8, y - 1 - i * 3.2, 1.4, 5, SPACE.ink, -0.38);
+  disc(context, x - 7, y, 3, SPACE.ink);
+  disc(context, x + 40, y - 18, 5, SPACE.dark);
+}
+
+function refinery(context: Context): void {
+  const { x, y } = LANDMARKS.asteroids.refinery;
+  siding(context, y + 8, x);
+  asteroid(context, x, y, 74, 4.1);
+  for (const [points, color] of [[[[-34, -20], [-34, 24], [22, 24]], '#e5822e'], [[[-10, -30], [30, -30], [30, 8]], '#4fb0a4'], [[[-30, 2], [30, 2]], SPACE.light]] as const) {
+    const shifted = points.map(([dx, dy]) => [x + dx, y + dy] as const);
+    line(context, shifted, 6, SPACE.ink);
+    line(context, shifted, 3.6, color);
+  }
+  // Tanks, each with a lid in the sun.
+  for (const [dx, dy, size, color] of [[-34, -22, 15, SPACE.white], [-5, -32, 12, '#e5822e'], [-36, 22, 12, '#4fb0a4'], [30, 10, 17, SPACE.white]] as const) {
+    disc(context, x + dx + 3, y + dy + 3.4, size + 1, 'rgb(20 16 48 / 0.5)');
+    disc(context, x + dx, y + dy, size + 1, SPACE.ink);
+    disc(context, x + dx, y + dy, size, color);
+    disc(context, x + dx + size * 0.14, y + dy + size * 0.14, size * 0.72, 'rgb(20 26 60 / 0.25)');
+    disc(context, x + dx - size * 0.1, y + dy - size * 0.1, size * 0.5, 'rgb(255 255 255 / 0.5)');
+  }
+  part(context, x + 1, y + 16, 27, 26, SPACE.steel);
+  // Ovens.
+  for (const shift of [-6, 6]) {
+    disc(context, x + 1 + shift, y + 16, 5, SPACE.ink);
+    disc(context, x + 1 + shift, y + 16, 3.8, '#ee6a34');
+    disc(context, x + 0.6 + shift, y + 15.6, 2, '#ffe79a');
+  }
+  hazard(context, x + 1, y + 32, 28, 4);
+}
+
+function oreCrystals(context: Context): void {
+  const { x, y } = LANDMARKS.asteroids.crystals;
+  asteroid(context, x, y, 68, 5.4, ['#8f86b4', '#6d6493', '#443c6c']);
+  area(context, rockEdge(x, y + 2, 42, 2), '#352c5c');
+  for (const [dx, dy, size, turn, kind] of [[-24, -14, 13, 1, 0], [10, -22, 16, 2, 1], [26, 4, 11, 3, 0], [-16, 16, 15, 4, 1], [12, 18, 12, 5, 0], [-2, -2, 21, 0.5, 0]] as const) peak(context, x + dx, y + dy, size, turn, kind ? CRYSTAL : GLASS, 7, size * 1.1);
+}
+
+/** A tower that drills into the rock. */
+function drillTower(context: Context): void {
+  const { x, y } = LANDMARKS.asteroids.drill;
+  siding(context, y, x);
+  asteroid(context, x, y, 55, 3.3);
+  disc(context, x, y, 27, '#3b3048');
+  for (const turn of [0, Math.PI / 2]) at(context, x, y, turn + Math.PI / 4, () => part(context, 0, 0, 78, 6, '#f0b43c'));
+  for (let i = 0; i < 4; i++) part(context, x + Math.cos(i * 1.571 + 0.785) * 36, y + Math.sin(i * 1.571 + 0.785) * 36, 11, 11, SPACE.steel);
+  ring(context, x, y, 20, 6.6, SPACE.ink);
+  ring(context, x, y, 20, 4.4, '#e5822e');
+  disc(context, x, y, 12, SPACE.ink);
+  disc(context, x, y, 10.6, SPACE.light);
+  for (let i = 0; i < 3; i++) ring(context, x, y, 3 + i * 3, 1.3, SPACE.dark, i, i + 4.4);
+}
+
+export function drawAsteroidLandmarks(context: Context): void {
+  for (const [x, y, size, turn] of [[24, 74, 15, 1], [48, 118, 8, 2], [372, 232, 13, 3], [352, 268, 7, 4], [364, 408, 21, 5], [330, 440, 8, 1], [24, 470, 19, 2], [60, 508, 9, 3], [36, 655, 15, 4], [64, 700, 8, 6], [370, 760, 18, 1], [344, 806, 9, 2], [376, 926, 13, 4], [22, 1062, 14, 5], [54, 1120, 11, 0], [374, 1164, 7, 3]] as const) asteroid(context, x, y, size, turn, HAZY_ROCK);
+  track(context);
+  port(context);
+  mine(context);
+  refinery(context);
+  oreCrystals(context);
+  drillTower(context);
+}
+
+// ---- Ice moon ----
+
+/** A hole with its rim: the side away from the sun is lit inside. */
+export function drawMoonCrater(context: Context, x: number, y: number, size: number, turn: number): void {
+  blob(context, x + size * 0.1, y + size * 0.1, size * 1.2, turn, '#9294c6', 0.06);
+  blob(context, x - size * 0.04, y - size * 0.04, size * 1.14, turn, '#e6e8fa', 0.06);
+  blob(context, x, y, size, turn, '#60619c', 0.06);
+  blob(context, x + size * 0.17, y + size * 0.17, size * 0.8, turn, '#8789bd', 0.06);
+  blob(context, x + size * 0.28, y + size * 0.28, size * 0.55, turn, '#adb0da', 0.06);
+}
+
+function bigCraters(context: Context): void {
+  const { crater: wide, hollow } = LANDMARKS.moon;
+  drawMoonCrater(context, wide.x, wide.y, 58, 1);
+  for (const [dx, dy, size] of [[-14, 18, 7], [20, 26, 5], [26, 2, 4]] as const) drawMoonCrater(context, wide.x + dx, wide.y + dy, size, dx);
+  peak(context, wide.x + 5, wide.y + 5, 13, 1, SNOW, 7);
+  // This one has a lake of ice.
+  drawMoonCrater(context, hollow.x, hollow.y, 40, 4);
+  blob(context, hollow.x + 5, hollow.y + 5, 25, 2, '#eafcff', 0.08);
+  blob(context, hollow.x + 5.6, hollow.y + 5.6, 22.6, 2, '#58bcd2', 0.08);
+  blob(context, hollow.x + 2, hollow.y + 2, 14, 3, '#9ae6ea', 0.1);
+}
+
+function geyser(context: Context, x: number, y: number): void {
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 0.7 + x;
+    line(context, [[x + Math.cos(angle) * 11, y + Math.sin(angle) * 11], [x + Math.cos(angle) * (19 + (i % 3) * 4), y + Math.sin(angle) * (19 + (i % 3) * 4)]], 3.4 - (i % 3) * 0.6, '#d9f8ff');
+  }
+  blob(context, x + 2, y + 2, 16, x, '#8b8ec4', 0.08);
+  blob(context, x, y, 15, x, '#f4fbff', 0.08);
+  blob(context, x + 0.6, y + 0.6, 11, x, '#86d9e6', 0.08);
+  blob(context, x + 1, y + 1, 7.4, x, '#2b87ac', 0.08);
+  blob(context, x + 1.6, y + 1.6, 4, x, '#123f66', 0.08);
+}
+
+/** A glass dome with a garden, and tunnels to the other buildings. */
+function moonBase(context: Context): void {
+  const { x, y } = LANDMARKS.moon.base;
+  for (const [dx, dy] of [[-34, -22], [34, -20], [-28, 30], [32, 28]] as const) line(context, [[x, y], [x + dx, y + dy]], 9, SPACE.ink);
+  for (const [dx, dy] of [[-34, -22], [34, -20], [-28, 30], [32, 28]] as const) line(context, [[x, y], [x + dx, y + dy]], 6.4, SPACE.white);
+  const dome = (dx: number, dy: number, size: number, color: string, light: string): void => {
+    disc(context, x + dx + size * 0.26, y + dy + size * 0.3, size, SHADOW);
+    disc(context, x + dx, y + dy, size + 1.2, SPACE.ink);
+    disc(context, x + dx, y + dy, size, SPACE.white);
+    disc(context, x + dx, y + dy, size * 0.82, color);
+    disc(context, x + dx - size * 0.12, y + dy - size * 0.14, size * 0.56, light);
+    for (let i = 0; i < 3; i++) at(context, x + dx, y + dy, (i * Math.PI) / 3, () => {
+      context.fillStyle = 'rgb(255 255 255 / 0.55)';
+      context.fillRect(-size * 0.82, -0.5, size * 1.64, 1);
+    });
+    ring(context, x + dx, y + dy, size * 0.62, 2, 'rgb(255 255 255 / 0.9)', 3.4, 4.5);
+  };
+  dome(0, 2, 25, '#3f8f62', '#82c870');
+  dome(-36, -24, 13, '#3c7ac4', '#7db6ee');
+  dome(34, 30, 13, '#3c7ac4', '#7db6ee');
+  part(context, x + 36, y - 22, 20, 15, '#d9578e', 0.3);
+  part(context, x - 30, y + 32, 20, 15, '#d9578e', -0.3);
+  for (const shift of [-8, 0, 8]) cells(context, x + shift * 1.4 + 2, y - 47, 9, 16, 2, 4);
+}
+
+function lander(context: Context): void {
+  const { x, y } = LANDMARKS.moon.lander;
+  // Footprints around it.
+  for (let i = 0; i < 16; i++) disc(context, x + 18 + i * 2 + Math.sin(i) * 2, y + 12 + Math.sin(i * 0.5) * 9 + (i % 2) * 3, 1, '#7c7eb6');
+  for (let i = 0; i < 4; i++) {
+    const [dx, dy] = [Math.cos(i * 1.571 + 0.785), Math.sin(i * 1.571 + 0.785)];
+    line(context, [[x + dx * 26 + 4, y + dy * 26 + 5], [x + 4, y + 5]], 3, SHADOW);
+    line(context, [[x, y], [x + dx * 24, y + dy * 24]], 3, SPACE.dark);
+    disc(context, x + dx * 25, y + dy * 25, 5, SPACE.ink);
+    disc(context, x + dx * 25, y + dy * 25, 3.8, SPACE.light);
+  }
+  const octagon = (size: number): Points => Array.from({ length: 8 }, (_, i) => [x + Math.cos((i + 0.5) * 0.785) * size, y + Math.sin((i + 0.5) * 0.785) * size] as const);
+  area(context, octagon(18.4), SPACE.ink);
+  area(context, octagon(17), SPACE.gold);
+  area(context, octagon(17).map(([px, py]) => [Math.max(px, x), py] as const), '#b98434');
+  area(context, octagon(11), SPACE.ink);
+  area(context, octagon(10), SPACE.white);
+  disc(context, x - 1, y - 1, 4.6, '#26335c');
+  // The flag of the visitors.
+  line(context, [[x - 28, y + 22], [x - 28, y + 8]], 1.3, SPACE.ink);
+  area(context, [[x - 28, y + 8], [x - 16, y + 9], [x - 16, y + 16], [x - 28, y + 15]], '#d9578e');
+}
+
+function moonCrystals(context: Context): void {
+  const { x, y } = LANDMARKS.moon.crystals;
+  blob(context, x, y, 46, 3, '#8f92c8', 0.1);
+  blob(context, x - 1, y - 1, 42, 3, '#74d6e0', 0.1);
+  for (const [dx, dy, size, turn, kind] of [[-26, -12, 11, 2, 0], [4, -25, 14, 1, 1], [25, -5, 13, 3, 0], [-15, 15, 15, 4, 0], [13, 19, 11, 5, 1], [0, -2, 20, 0.4, 0]] as const) peak(context, x + dx, y + dy, size, turn, kind ? GLASS : CRYSTAL, 6, size * 1.3);
+}
+
+function telescope(context: Context): void {
+  const { x, y } = LANDMARKS.moon.telescope;
+  disc(context, x + 7, y + 8, 38, SHADOW);
+  disc(context, x, y, 38, SPACE.ink);
+  disc(context, x, y, 36.6, SPACE.light);
+  disc(context, x, y, 30, SPACE.white);
+  area(context, [[x - 30, y], [x - 21, y + 21], [x, y + 30], [x + 21, y + 21], [x + 30, y], [x + 21, y - 21]], '#c9d3ea');
+  // The roof is open.
+  at(context, x, y, 0.6, () => {
+    context.fillStyle = SPACE.ink;
+    context.fillRect(-8, -30, 16, 47);
+    context.fillStyle = '#26335c';
+    context.fillRect(-6.6, -29, 13.2, 45);
+  });
+  part(context, x + 7, y - 11, 9, 34, '#d9578e', 0.6);
+  part(context, x + 16, y - 24, 12, 6, SPACE.white, 0.6);
+  for (let i = 0; i < 12; i++) disc(context, x + Math.cos(i * 0.524) * 33.4, y + Math.sin(i * 0.524) * 33.4, 1.5, '#5d9be6');
+}
+
+export function drawMoonLandmarks(context: Context): void {
+  bigCraters(context);
+  const { geyserA, geyserB, geyserC, geyserD, geyserE } = LANDMARKS.moon;
+  for (const { x, y } of [geyserA, geyserB, geyserC, geyserD, geyserE]) geyser(context, x, y);
+  moonBase(context);
+  lander(context);
+  moonCrystals(context);
+  telescope(context);
+}
+
+// ---- Alien jungle ----
+
+const ALIEN_LEAVES: readonly Tones[] = [
+  ['#2b2f6e', '#4653a4', '#7d8fd8'],
+  ['#1f4f6c', '#2f8392', '#67c8bc'],
+  ['#4a2a72', '#7a46a6', '#b882d8'],
+  ['#24436e', '#3a6fa6', '#79b6dc'],
+];
+const SHINING = ['#8dffdc', '#ff9be2', '#d6ff8c', '#8fd8ff'] as const;
+
+/** A light with a soft edge. */
+function glimmer(context: Context, x: number, y: number, size: number, color: string): void {
+  context.globalAlpha = 0.28;
+  disc(context, x, y, size * 2.2, color);
+  context.globalAlpha = 1;
+  disc(context, x, y, size, color);
+  disc(context, x - size * 0.2, y - size * 0.2, size * 0.45, '#ffffff');
+}
+
+/** A plant with long leaves that have a bright edge. */
+const fern = (turn: number, [dark, middle, light]: Tones): HTMLCanvasElement => picture((context) => {
+  for (let i = 0; i < 8; i++) {
+    at(context, 0, 0, turn + i * 0.785, () => {
+      area(context, [[0, 0], [3, 4], [2.6, 9], [0, 13], [-2.6, 9], [-3, 4]], i % 2 ? dark : middle);
+      line(context, [[0, 2], [0, 11.4]], 0.9, light);
+    });
+  }
+  glimmer(context, 0, 0, 1.8, SHINING[Math.floor(turn * 7) % 4]!);
+});
+
+let alienTrees: { crowns: HTMLCanvasElement[]; ferns: HTMLCanvasElement[] } | undefined;
+export const getAlienTrees = (): NonNullable<typeof alienTrees> => (alienTrees ??= {
+  crowns: ALIEN_LEAVES.flatMap((tones, i) => [crown(tones, i * 0.9), crown(tones, i * 0.9 + 2)]),
+  ferns: ALIEN_LEAVES.map((tones, i) => fern(i * 0.31, tones)),
+});
+
+export function drawGlowPlant(context: Context, x: number, y: number, kind: number, size: number): void {
+  const color = SHINING[Math.floor(kind * 97) % 4]!;
+  if (kind < 0.4) {
+    for (let i = 0; i < 3; i++) glimmer(context, x + Math.cos(i * 2.1 + kind * 9) * 4.4 * size, y + Math.sin(i * 2.1 + kind * 9) * 4.4 * size, (1.1 + i * 0.4) * size, color);
+  } else if (kind < 0.7) {
+    for (let i = 0; i < 6; i++) line(context, [[x, y], [x + Math.cos(i * 1.05 + kind * 9) * 6.4 * size, y + Math.sin(i * 1.05 + kind * 9) * 6.4 * size]], 1.5, '#3c9c94');
+    for (let i = 0; i < 6; i++) disc(context, x + Math.cos(i * 1.05 + kind * 9) * 6.8 * size, y + Math.sin(i * 1.05 + kind * 9) * 6.8 * size, 1.3, color);
+  } else {
+    mushroom(context, x, y, 5 * size, color === '#d6ff8c' ? '#3aa39c' : '#b2529f', color);
+  }
+}
+
+function mushroom(context: Context, x: number, y: number, size: number, color: string, light: string): void {
+  disc(context, x + size * 0.34, y + size * 0.4, size, SHADOW);
+  disc(context, x, y, size, '#2b1f4c');
+  disc(context, x, y, size * 0.93, color);
+  disc(context, x - size * 0.16, y - size * 0.18, size * 0.66, 'rgb(255 255 255 / 0.22)');
+  const count = size > 9 ? 8 : 5;
+  for (let i = 0; i < count; i++) disc(context, x + Math.cos(i * 2.4) * size * 0.72 * Math.sqrt(i / count + 0.05), y + Math.sin(i * 2.4) * size * 0.72 * Math.sqrt(i / count + 0.05), size * (0.15 - i * 0.008), light);
+}
+
+/** As tall as a mountain: roots, and a crown in layers. */
+function giantTree(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.tree;
+  for (let i = 0; i < 9; i++) {
+    const turn = i * 0.7 + 0.2;
+    const root = [0, 0.35, 0.7, 1].map((part) => [x + Math.cos(turn + part * 0.5) * 74 * part, y + Math.sin(turn + part * 0.5) * 74 * part] as const);
+    line(context, root, 9, '#2b1f4c');
+    line(context, root, 6, '#6a4b86');
+  }
+  disc(context, x + 13, y + 15, 52, SHADOW);
+  for (const [size, color, shift] of [[54, '#2a2f70', 0], [51, '#3f57a6', -1], [39, '#2f7f9a', -4], [27, '#4fb0b0', -7], [15, '#9be8cf', -9]] as const) {
+    for (let i = 0; i < 11; i++) disc(context, x + shift + Math.cos(i * 0.571 + size) * size * 0.66, y + shift + Math.sin(i * 0.571 + size) * size * 0.66, size * 0.34, color);
+    disc(context, x + shift, y + shift, size * 0.72, color);
+  }
+  for (let i = 0; i < 16; i++) glimmer(context, x - 4 + Math.cos(i * 2.4) * 11 * Math.sqrt(i), y - 4 + Math.sin(i * 2.4) * 11 * Math.sqrt(i), 1.7, SHINING[i % 4]!);
+}
+
+/** Made of wax, with light in the cells. */
+function hive(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.hive;
+  blob(context, x + 9, y + 10, 50, 1, SHADOW);
+  ['#4a2c3c', '#a86a34', '#d3953c', '#eec05e'].forEach((color, i) => blob(context, x - i * 1.6, y - i * 1.6, [50, 47.6, 37, 25][i]!, 1 + i * 0.3, color, 0.08));
+  for (let i = 0; i < 19; i++) {
+    const [dx, dy] = [Math.cos(i * 2.4) * 9.2 * Math.sqrt(i), Math.sin(i * 2.4) * 9.2 * Math.sqrt(i)];
+    const cell = (size: number): Points => Array.from({ length: 6 }, (_, j) => [x - 2 + dx + Math.cos(j * 1.047) * size, y - 2 + dy + Math.sin(j * 1.047) * size] as const);
+    area(context, cell(5.6), '#4a2c3c');
+    area(context, cell(4.2), i % 3 ? '#8a5028' : '#ffe38a');
+  }
+}
+
+/** A lake with leaves on it that could carry a house. */
+function lake(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.pool;
+  ['#2c5c6c', '#9dffe6', '#46c0c6', '#2a8fb8', '#1f66a0'].forEach((color, i) => blob(context, x, y, [56, 52, 50, 41, 28][i]!, 2, color, 0.13));
+  for (const [dx, dy, size, turn, color] of [[-24, -14, 13, 1, '#4f9f78'], [12, -24, 11, 3, '#7a58b4'], [22, 12, 14, 5, '#4f9f78'], [-10, 20, 12, 2, '#7a58b4'], [-1, -3, 8, 0, '#4f9f78']] as const) {
+    disc(context, x + dx + 1.5, y + dy + 2, size, 'rgb(16 40 96 / 0.4)');
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(x + dx, y + dy);
+    context.arc(x + dx, y + dy, size, turn, turn + 5.7);
+    context.fill();
+    for (let i = 1; i < 7; i++) line(context, [[x + dx, y + dy], [x + dx + Math.cos(turn + i * 0.8) * size * 0.8, y + dy + Math.sin(turn + i * 0.8) * size * 0.8]], 0.8, 'rgb(255 255 255 / 0.35)');
+  }
+  for (const [dx, dy] of [[12, -24], [-24, -14]] as const) {
+    for (let i = 0; i < 7; i++) disc(context, x + dx + Math.cos(i * 0.9) * 3.4, y + dy + Math.sin(i * 0.9) * 3.4, 2.4, '#ffb3e6');
+    glimmer(context, x + dx, y + dy, 1.8, '#fff3a8');
+  }
+}
+
+/** Built by somebody, long ago; its signs still give light. */
+function alienTemple(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.temple;
+  const square = (size: number, shift = 0): Points => Array.from({ length: 6 }, (_, i) => [x + shift + Math.cos(i * 1.047 + 0.52) * size, y + shift + Math.sin(i * 1.047 + 0.52) * size] as const);
+  area(context, square(50, 9), SHADOW);
+  for (const [size, color] of [[50, '#39405e'], [48, '#8790ac'], [37, '#4c5475'], [35.5, '#a3abc4'], [24, '#4c5475'], [22.6, '#bcc4d8']] as const) area(context, square(size), color);
+  for (const size of [48, 35.5, 22.6]) {
+    const points = square(size);
+    area(context, [points[0]!, points[1]!, [(points[1]![0] + x) / 2, (points[1]![1] + y) / 2], [(points[0]![0] + x) / 2, (points[0]![1] + y) / 2]], 'rgb(30 30 80 / 0.28)');
+  }
+  for (let i = 0; i < 6; i++) {
+    const angle = i * 1.047;
+    line(context, [[x + Math.cos(angle) * 27, y + Math.sin(angle) * 27], [x + Math.cos(angle) * 42, y + Math.sin(angle) * 42]], 2.4, '#8dffdc');
+    glimmer(context, x + Math.cos(angle + 0.52) * 43, y + Math.sin(angle + 0.52) * 43, 2.3, '#8dffdc');
+  }
+  disc(context, x, y, 13, '#2d3454');
+  glimmer(context, x, y, 7.4, '#8dffdc');
+  // The jungle takes it back.
+  for (const [dx, dy, size] of [[-38, 20, 9], [-31, 29, 7], [34, -25, 9], [40, -14, 6]] as const) {
+    disc(context, x + dx, y + dy, size, '#1f4f6c');
+    disc(context, x + dx - 1.4, y + dy - 1.4, size * 0.7, '#2f8392');
+    disc(context, x + dx - 2.4, y + dy - 2.4, size * 0.34, '#67c8bc');
+  }
+}
+
+function mushrooms(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.mushrooms;
+  for (const [dx, dy, size, color, light] of [[-27, -20, 15, '#3aa39c', '#d6ff8c'], [22, 24, 17, '#3aa39c', '#d6ff8c'], [-22, 24, 13, '#b2529f', '#ffd0f2'], [28, -18, 12, '#b2529f', '#ffd0f2'], [0, -1, 25, '#b2529f', '#ffd0f2'], [-38, 4, 8, '#3aa39c', '#d6ff8c'], [3, 38, 8, '#b2529f', '#ffd0f2'], [5, -36, 8, '#3aa39c', '#d6ff8c']] as const) mushroom(context, x + dx, y + dy, size, color, light);
+}
+
+/** Eats everything that lands on it. */
+function flower(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.flower;
+  disc(context, x + 8, y + 9, 44, SHADOW);
+  const petals = (count: number, size: number, wide: number, turn: number, color: string, light: string): void => {
+    for (let i = 0; i < count; i++) {
+      at(context, x, y, turn + (i * Math.PI * 2) / count, () => {
+        area(context, [[0, 4], [wide, size * 0.45], [wide * 0.8, size * 0.8], [0, size + 1.4], [-wide * 0.8, size * 0.8], [-wide, size * 0.45]], '#3a1640');
+        area(context, [[0, 4], [wide - 1.3, size * 0.45], [wide * 0.8 - 1.2, size * 0.8], [0, size - 0.6], [-wide * 0.8 + 1.2, size * 0.8], [-wide + 1.3, size * 0.45]], color);
+        line(context, [[0, size * 0.3], [0, size * 0.84]], 2, light);
+      });
+    }
+  };
+  petals(7, 55, 14, 0.2, '#2f8a72', '#67c8a4');
+  petals(8, 44, 15, 0, '#c43a80', '#ff9be2');
+  petals(8, 31, 11, 0.4, '#e868a8', '#ffd0ec');
+  disc(context, x, y, 14, '#3a1640');
+  for (let i = 0; i < 12; i++) at(context, x, y, i * 0.524, () => area(context, [[-2.6, 13], [2.6, 13], [0, 6.4]], '#fff3d8'));
+  glimmer(context, x, y, 4.6, '#d6ff8c');
+}
+
+/** Eggs of the queen, in a net of threads. */
+function pods(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.pods;
+  blob(context, x, y, 43, 5, '#3c2858', 0.12);
+  const eggs = [[-22, -12, 11], [2, -24, 10], [24, -8, 11], [-14, 15, 12], [13, 17, 11], [0, -3, 9]] as const;
+  for (const [dx, dy] of eggs) line(context, [[x, y], [x + dx * 1.7, y + dy * 1.7]], 2, '#7d5ca8');
+  for (const [dx, dy, size] of eggs) {
+    disc(context, x + dx + 2.4, y + dy + 2.8, size, 'rgb(14 10 50 / 0.5)');
+    disc(context, x + dx, y + dy, size, '#3a1f56');
+    disc(context, x + dx, y + dy, size - 1.2, '#e0942e');
+    disc(context, x + dx - 1, y + dy - 1, size * 0.66, '#ffd05c');
+    disc(context, x + dx + 1, y + dy + 1, size * 0.34, '#8a4a22');
+    disc(context, x + dx - size * 0.36, y + dy - size * 0.4, size * 0.2, '#fffbe2');
+  }
+}
+
+/** An explorer that never came back. */
+function explorer(context: Context): void {
+  const { x, y } = LANDMARKS.jungle.wreck;
+  blob(context, x + 4, y + 2, 33, 2, '#2e2a58', 0.2);
+  at(context, x, y, 0.9, () => {
+    area(context, [[0, -34], [9, -22], [10, 4], [24, 17], [22, 24], [8, 22], [6, 29], [-6, 29], [-9, 21], [-17, 20], [-19, 12], [-10, 3], [-9, -22]], SPACE.ink);
+    area(context, [[0, -32], [7.6, -21], [8.6, 4.6], [22, 17.4], [20.6, 22], [-8, 19], [-15.6, 18], [-17, 13], [-8.6, 3], [-7.6, -21]], SPACE.light);
+    area(context, [[0, -32], [7.6, -21], [8.6, 4.6], [22, 17.4], [20.6, 22], [1, 20]], SPACE.steel);
+    area(context, [[0, -26], [4.4, -19], [3.6, -12], [-3.6, -12], [-4.4, -19]], '#26335c');
+    line(context, [[-8, -4], [-1, 0], [-4, 6], [4, 9]], 2, SPACE.ink);
+    part(context, 0, 15, 5, 10, '#e5822e');
+  });
+  for (const [dx, dy, size] of [[-16, 10, 8], [9, 15, 7], [17, -14, 6]] as const) {
+    disc(context, x + dx, y + dy, size, '#1f4f6c');
+    disc(context, x + dx - 1.2, y + dy - 1.2, size * 0.66, '#2f8392');
+    glimmer(context, x + dx, y + dy, 1.3, '#ff9be2');
+  }
+}
+
+export function drawJungleLandmarks(context: Context): void {
+  lake(context);
+  pods(context);
+  explorer(context);
+  hive(context);
+  alienTemple(context);
+  mushrooms(context);
+  flower(context);
+  giantTree(context);
+}
+
+// ---- Mothership ----
+
+const HULL = { ink: '#1a1c36', dark: '#343a5e', middle: '#5b6590', light: '#98a3c8', pale: '#d3d8ec', red: '#a83250', cyan: '#84f0ff', pink: '#ff96de' } as const;
+
+/** A block on the hull with its shadow. */
+function box(context: Context, x: number, y: number, width: number, height: number, color: string, angle = 0, high = 4): void {
+  at(context, x + high, y + high * 1.1, angle, () => {
+    context.fillStyle = 'rgb(14 14 50 / 0.5)';
+    context.fillRect(-width / 2, -height / 2, width, height);
+  });
+  part(context, x, y, width, height, color, angle);
+}
+
+export function drawHullDetail(context: Context, x: number, y: number, kind: number): void {
+  if (kind < 0.25) {
+    box(context, x, y, 16, 16, HULL.middle, 0, 3);
+    for (let i = -2; i <= 2; i++) {
+      context.fillStyle = HULL.ink;
+      context.fillRect(x - 6, y + i * 2.9 - 0.7, 12, 1.5);
+    }
+  } else if (kind < 0.5) {
+    for (const shift of [-5, 0, 5]) {
+      context.fillStyle = HULL.ink;
+      context.fillRect(x - 8, y + shift - 1.5, 16, 3);
+      context.fillStyle = kind < 0.38 ? '#ffd27a' : HULL.cyan;
+      for (let i = 0; i < 4; i++) if ((i * 7 + Math.round(shift + kind * 50)) % 3) context.fillRect(x - 7 + i * 3.8, y + shift - 0.8, 2.6, 1.6);
+    }
+  } else if (kind < 0.72) {
+    disc(context, x + 2, y + 2.4, 8, 'rgb(14 14 50 / 0.5)');
+    disc(context, x, y, 8.4, HULL.ink);
+    disc(context, x, y, 7.4, HULL.light);
+    disc(context, x + 0.8, y + 0.8, 4.8, HULL.middle);
+    disc(context, x, y, 2, HULL.ink);
+  } else {
+    for (const shift of [-5, 0, 5]) {
+      line(context, [[x + shift + 1.2, y - 8], [x + shift + 1.2, y + 10]], 3, 'rgb(14 14 50 / 0.5)');
+      line(context, [[x + shift, y - 9], [x + shift, y + 9]], 3.4, HULL.ink);
+      line(context, [[x + shift, y - 9], [x + shift, y + 9]], 2, kind > 0.86 ? HULL.red : HULL.light);
+    }
+    part(context, x, y, 17, 4, HULL.dark);
+  }
+}
+
+/** A round hole in the hull with energy inside. */
+function hullReactor(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.reactor;
+  disc(context, x + 6, y + 7, 60, 'rgb(14 14 50 / 0.5)');
+  for (const [size, color] of [[60, HULL.ink], [58.4, HULL.middle], [50, HULL.ink], [48.6, HULL.light], [38, HULL.ink], [36.6, '#4a1f86'], [30, '#8a3fd8'], [21, '#c98aff'], [11, '#ffffff']] as const) disc(context, x, y, size, color);
+  for (let i = 0; i < 12; i++) {
+    const angle = i * 0.524;
+    part(context, x + Math.cos(angle) * 54, y + Math.sin(angle) * 54, 9, 7, i % 3 ? HULL.dark : HULL.red, angle);
+    line(context, [[x + Math.cos(angle) * 37, y + Math.sin(angle) * 37], [x + Math.cos(angle + 0.3) * 24, y + Math.sin(angle + 0.3) * 24]], 3.4, HULL.ink);
+  }
+  ring(context, x, y, 43, 2.6, HULL.red);
+  for (let i = 0; i < 24; i++) disc(context, x + Math.cos(i * 0.262) * 43.2, y + Math.sin(i * 0.262) * 43.2, 1.1, HULL.pink);
+}
+
+/** Where the captain is. */
+function commandTower(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.bridge;
+  const hull = (size: number, shift = 0): Points => ([[0, -58], [22, -44], [34, -10], [48, 22], [40, 40], [14, 34], [0, 48], [-14, 34], [-40, 40], [-48, 22], [-34, -10], [-22, -44]] as const).map(([dx, dy]) => [x + dx * size + shift, y + dy * size + shift] as const);
+  area(context, hull(1, 8), 'rgb(14 14 50 / 0.5)');
+  area(context, hull(1.03), HULL.ink);
+  area(context, hull(1), HULL.light);
+  area(context, hull(1).map(([px, py]) => [Math.max(px, x), py] as const), HULL.middle);
+  area(context, hull(0.74), HULL.ink);
+  area(context, hull(0.71), HULL.red);
+  area(context, hull(0.71).map(([px, py]) => [Math.max(px, x), py] as const), '#7a2142');
+  area(context, hull(0.44), HULL.ink);
+  area(context, hull(0.41), HULL.pale);
+  // Windows all around.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) part(context, x + side * (21 + i * 3.5), y - 36 + i * 9, 3, 5, '#ffd27a', side * -0.34);
+    line(context, [[x + side * 30, y + 24], [x + side * 42, y + 31]], 2.4, HULL.cyan);
+  }
+  area(context, [[x - 8, y - 9], [x + 8, y - 9], [x + 5, y - 17], [x - 5, y - 17]], '#10152e');
+  line(context, [[x - 4, y - 14], [x + 2, y - 14]], 1.4, HULL.cyan);
+  disc(context, x, y + 6, 5, HULL.ink);
+  disc(context, x, y + 6, 3.6, HULL.cyan);
+}
+
+/** An open door, with fighters ready to go. */
+function hullHangar(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.hangar;
+  box(context, x, y, 92, 82, HULL.middle, 0, 6);
+  context.fillStyle = HULL.ink;
+  context.fillRect(x - 38, y - 33, 76, 66);
+  context.fillStyle = '#262b4c';
+  context.fillRect(x - 34, y - 27, 72, 60);
+  for (let i = 0; i < 9; i++) for (const side of [-1, 1]) disc(context, x - 36 + i * 9, y + side * 37, 1.6, i % 2 ? '#ffd27a' : HULL.red);
+  for (const [dx, dy] of [[-20, -13], [2, -13], [24, -13], [-20, 16], [24, 16]] as const) {
+    context.fillStyle = '#3a4170';
+    context.fillRect(x + dx - 9.6, y + dy - 12, 19.2, 24);
+    area(context, [[0, 11], [3, 3], [8.6, 9], [8, -4], [3, -9], [-3, -9], [-8, -4], [-8.6, 9], [-3, 3]].map(([px, py]) => [x + dx + px!, y + dy + py!] as const), HULL.ink);
+    area(context, [[0, 9], [2, 2], [7.4, 6.6], [7, -3.4], [2.6, -7.8], [-2.6, -7.8], [-7, -3.4], [-7.4, 6.6], [-2, 2]].map(([px, py]) => [x + dx + px!, y + dy + py!] as const), '#b3243c');
+  }
+  // One place is empty.
+  ring(context, x + 2, y + 16, 7, 1.6, '#ffd27a');
+}
+
+/** A gun as large as a building; it points at the Earth. */
+function hullCannon(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.cannon;
+  disc(context, x + 7, y + 8, 41, 'rgb(14 14 50 / 0.5)');
+  for (const [size, color] of [[41, HULL.ink], [39.6, HULL.dark], [34, HULL.ink], [32.6, HULL.light]] as const) disc(context, x, y, size, color);
+  for (let i = 0; i < 16; i++) disc(context, x + Math.cos(i * 0.393) * 36.8, y + Math.sin(i * 0.393) * 36.8, 1.4, i % 4 ? HULL.middle : HULL.pink);
+  at(context, x, y, 0.5, () => {
+    for (const side of [-12, 12]) {
+      context.fillStyle = 'rgb(14 14 50 / 0.45)';
+      context.fillRect(side - 2, 8, 13, 50);
+      part(context, side, 26, 11, 56, HULL.middle);
+      part(context, side, 50, 14, 9, HULL.red);
+      part(context, side, 14, 13.6, 7, HULL.dark);
+    }
+    part(context, 0, -4, 42, 34, HULL.pale);
+    part(context, 0, -4, 24, 34, HULL.red);
+    part(context, 0, -15, 14, 7, HULL.dark);
+  });
+}
+
+/** They cool the engines. */
+function hullFans(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.fans;
+  box(context, x, y, 88, 88, HULL.dark, 0, 5);
+  for (const [dx, dy, turn] of [[-21, -21, 0.3], [21, -21, 1], [-21, 21, 0.7], [21, 21, 0.1]] as const) {
+    disc(context, x + dx, y + dy, 19.6, HULL.ink);
+    ring(context, x + dx, y + dy, 18, 2.6, HULL.light);
+    for (let i = 0; i < 7; i++) {
+      at(context, x + dx, y + dy, turn + i * 0.898, () => {
+        area(context, [[0, 0], [5.6, -6], [7, -15.6], [1, -16.4]], HULL.middle);
+        area(context, [[0, 0], [2.4, -7], [1, -16.4], [-1, -16]], HULL.light);
+      });
+    }
+    disc(context, x + dx, y + dy, 5, HULL.ink);
+    disc(context, x + dx, y + dy, 3.8, HULL.red);
+  }
+  part(context, x, y, 9, 9, HULL.pale);
+}
+
+function hullDish(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.dish;
+  disc(context, x + 8, y + 9, 36, 'rgb(14 14 50 / 0.5)');
+  for (const [dx, size, color] of [[0, 37, HULL.ink], [0, 35.6, HULL.pale], [2, 32, HULL.light], [5, 24, HULL.middle], [7, 14, HULL.dark]] as const) disc(context, x + dx, y + dx, size, color);
+  for (let i = 0; i < 10; i++) line(context, [[x + 6, y + 6], [x + Math.cos(i * 0.628) * 34, y + Math.sin(i * 0.628) * 34]], 0.9, 'rgb(20 20 56 / 0.45)');
+  for (let i = 0; i < 3; i++) line(context, [[x + Math.cos(i * 2.09) * 31, y + Math.sin(i * 2.09) * 31], [x - 3, y - 4]], 2, HULL.ink);
+  disc(context, x - 3, y - 4, 5.4, HULL.ink);
+  disc(context, x - 3, y - 4, 4, HULL.pink);
+}
+
+/** Rockets in their holes, some already open. */
+function hullSilos(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.silos;
+  box(context, x, y, 84, 74, HULL.middle, 0, 5);
+  for (let i = 0; i < 6; i++) {
+    const [siloX, siloY] = [x - 26 + (i % 3) * 26, y - 17 + Math.floor(i / 3) * 34];
+    disc(context, siloX, siloY, 12, HULL.ink);
+    if (i % 4 === 1) {
+      ring(context, siloX, siloY, 10.6, 2, HULL.light);
+      disc(context, siloX, siloY, 6.4, HULL.pale);
+      disc(context, siloX + 1, siloY + 1, 4.6, HULL.red);
+      disc(context, siloX - 0.8, siloY - 0.8, 1.8, '#ffd9e2');
+    } else {
+      disc(context, siloX, siloY, 10.6, HULL.light);
+      disc(context, siloX + 1, siloY + 1, 8, HULL.dark);
+      for (const turn of [0.785, -0.785]) at(context, siloX, siloY, turn, () => part(context, 0, 0, 17, 2, HULL.light));
+    }
+  }
+  hazard(context, x, y, 80, 5);
+}
+
+function hullMast(context: Context): void {
+  const { x, y } = LANDMARKS.mothership.mast;
+  for (let i = 0; i < 3; i++) {
+    const [dx, dy] = [Math.cos(i * 2.09 + 0.5) * 29, Math.sin(i * 2.09 + 0.5) * 29];
+    box(context, x + dx, y + dy, 13, 13, HULL.dark, 0.5, 3);
+    line(context, [[x, y], [x + dx, y + dy]], 5, HULL.ink);
+    line(context, [[x, y], [x + dx, y + dy]], 2.8, HULL.light);
+  }
+  line(context, [[x, y], [x + 30, y + 33]], 5, 'rgb(14 14 50 / 0.5)');
+  for (const [size, color] of [[14, HULL.ink], [12.6, HULL.red], [8, HULL.ink], [6.8, HULL.pale], [3, HULL.cyan]] as const) disc(context, x, y, size, color);
+}
+
+export function drawMothershipLandmarks(context: Context): void {
+  hullReactor(context);
+  commandTower(context);
+  hullHangar(context);
+  hullCannon(context);
+  hullFans(context);
+  hullDish(context);
+  hullSilos(context);
+  hullMast(context);
 }

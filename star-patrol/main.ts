@@ -29,6 +29,7 @@ const BOOMS = {
   medium: [boom(700, 0.4, 1.5)],
   ground: [boom(600, 0.4, 1.3)],
   heavy: [boom(450, 0.9, 2.5), boom(1200, 0.3, 1)],
+  rock: [boom(520, 0.35, 1.5)],
 };
 const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   // Soft, because it is heard all the time.
@@ -42,6 +43,8 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   strike: [boom(500, 0.5, 2)],
   laser: [boom(1400, 1.2, 1), ...notes([196, 196, 196], 0.5, 0.6)],
   impact: [boom(420, 0.45, 2)],
+  geyser: [boom(2400, 0.6, 1.3)],
+  burst: [boom(3600, 0.2, 0.9), ...notes([1700, 1300], 0.04, 0.1, 0.3)],
   bossDown: [0, 0.2, 0.4, 0.6, 0.8].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.8, 4.5, 1)),
   lost: notes([392, 330, 262, 196], 0.18, 0.35),
   won: notes([523, 659, 784, 1047], 0.14, 0.3).map((note) => ({ ...note, at: note.at + 1.6 })),

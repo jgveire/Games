@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, awayFrom, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
+import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
 import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
@@ -284,6 +284,58 @@ test('lasers only hurt after their warning, and there is always a way between th
   assert.equal(world.lives, 2);
 });
 
+test('rocks fall all over the screen, and can be shot', () => {
+  const world = newWorld({ level: 6 });
+  const places: number[] = [];
+  for (let time = 0; time < 30; time += 0.05) {
+    world.safe = 9;
+    world.step(0.05, idle);
+    for (const rock of world.enemies.filter(({ kind, time: age }) => kind === 'rock' && age < 0.06)) places.push(rock.x);
+  }
+  assert.ok(places.length > 8 && Math.min(...places) < 120 && Math.max(...places) > 280);
+  assert.ok(places.every((x) => x > 20 && x < WIDTH - 20));
+  world.enemies = [enemyAt(world.ship.x, 400, { kind: 'rock', path: 'drift', offset: world.ship.x - 200, time: 3, health: 2 })];
+  const { score } = world;
+  run(world, 1, firing);
+  assert.ok(world.score >= score + 80);
+});
+
+test('a geyser only hurts after its warning, and moves along with the ground', () => {
+  const world = atBoss(7);
+  world.boss!.nextAttack = 99;
+  world.ship.y = 700;
+  world.impacts = [{ x: world.ship.x, y: 700 - 62 * IMPACT_WARNING, time: 0, isGeyser: true }];
+  world.step(IMPACT_WARNING - 0.1, idle);
+  assert.equal(world.lives, 3);
+  world.step(0.2, idle);
+  assert.equal(world.lives, 2);
+  assert.ok(Math.abs(world.impacts[0]!.y - 700) < 15);
+});
+
+test('a crystal bursts into shots', () => {
+  const world = atBoss(7);
+  world.boss!.nextAttack = 99;
+  world.bullets = [{ x: 200, y: 300, vx: 0, vy: 0, radius: 10, look: 'crystal', fuse: 0.3 }];
+  world.step(0.2, idle);
+  assert.equal(world.bullets.length, 1);
+  assert.ok(world.step(0.2, idle).some(({ type }) => type === 'burst'));
+  assert.equal(world.bullets.filter(({ look }) => !look).length, 8);
+});
+
+test('a spore turns towards the ship, but not forever', () => {
+  const world = atBoss(8);
+  world.boss!.nextAttack = 99;
+  Object.assign(world.ship, { x: 350, y: 600 });
+  world.bullets = [{ x: 100, y: 200, vx: 0, vy: 100, radius: 7, look: 'spore', follows: 1 }];
+  world.step(0.9, idle);
+  const [spore] = world.bullets;
+  assert.ok(spore!.vx > 40);
+  world.step(0.3, idle);
+  const { vx } = spore!;
+  world.step(0.5, idle);
+  assert.ok(Math.abs(spore!.vx - vx) < 0.001);
+});
+
 test('tanks stay out of the river and off the buildings, and boats off the islands', () => {
   for (let y = -2400; y < 1200; y += 10) {
     const tank = groundX('earth', y);
@@ -293,6 +345,8 @@ test('tanks stay out of the river and off the buildings, and boats off the islan
     for (const place of Object.values(LANDMARKS.desert)) assert.ok((awayFrom(place, rover, y) - 1) * place.size > 25, `rover on a building at ${y}`);
     assert.equal(groundX('orbit', y), railX(y));
     for (const name of ['solar', 'dock', 'dish', 'wheel', 'satellite', 'wreck', 'shuttle'] as const) assert.ok((awayFrom(LANDMARKS.orbit[name], railX(y), y) - 1) * LANDMARKS.orbit[name].size > 15, `the rail runs through the ${name} at ${y}`);
+    for (const [name, place] of Object.entries(LANDMARKS.asteroids)) assert.ok((awayFrom(place, cartX(y), y) - 1) * place.size > 15, `the track runs through the ${name} at ${y}`);
+    for (const theme of ['moon', 'jungle', 'mothership'] as const) assert.ok(spaceAt(theme, groundX(theme, y), y) > 25, `tank on a building of the ${theme} at ${y}`);
     const driller = groundX('volcano', y);
     assert.ok(Math.abs(lavaX(y) - driller) > 65, `driller in the lava at ${y}`);
     for (const place of Object.values(LANDMARKS.volcano)) assert.ok((awayFrom(place, driller, y) - 1) * place.size > 25, `driller on a building at ${y}`);
@@ -313,14 +367,14 @@ test('tanks drive slowly over the map, and never into the water or a building', 
       for (const aside of [-20, 0, 20]) {
         const world = newWorld({ level });
         world.distance = distance;
-        const tank = enemyAt(groundX(theme, -40 - distance) + (theme === 'orbit' ? 0 : aside), -40);
+        const tank = enemyAt(groundX(theme, -40 - distance) + (RAILS[theme] ? 0 : aside), -40);
         world.enemies = [tank];
         for (let time = 0; time < 11; time += 0.05) {
           world.time = 0;
           world.safe = 9;
           world.step(0.05, idle);
           const y = tank.y - world.distance;
-          if (theme === 'orbit') assert.ok(Math.abs(tank.x - railX(y)) < 1, `off the rail at ${y}`);
+          if (RAILS[theme]) assert.ok(Math.abs(tank.x - RAILS[theme](y)) < 1, `off the rail at ${y}`);
           else assert.ok(spaceAt(theme, tank.x, y) > 15, `${theme}: ${spaceAt(theme, tank.x, y)} at ${y}`);
         }
         driven += tank.driven;

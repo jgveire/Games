@@ -2,8 +2,8 @@
 // then trees in three tones, and the landmarks on top.
 // Everything repeats after LANDSCAPE_LENGTH, so a landscape can scroll on forever.
 
-import { drawArcticDetail, drawArcticLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawOceanLandmarks, drawOrbitLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
-import { ISLANDS, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, lavaX, riverX } from './levels.ts';
+import { drawArcticDetail, drawArcticLandmarks, drawAsteroidLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawFarRock, drawGlowPlant, drawHullDetail, drawJungleLandmarks, drawMoonCrater, drawMoonLandmarks, drawMothershipLandmarks, drawOceanLandmarks, drawOrbitLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getAlienTrees, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
+import { ISLANDS, LAKES, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, lavaX, riverX } from './levels.ts';
 import type { Place, Theme } from './levels.ts';
 import { WIDTH } from './world.ts';
 
@@ -24,6 +24,8 @@ type Context = CanvasRenderingContext2D;
 const DETAIL = 1.5;
 /** Dots per unit for what is drawn on it. */
 const SHARP = 2;
+/** A preview is small, so it needs fewer dots and is ready sooner. */
+const PREVIEW = { detail: 1, sharp: 1.1 };
 
 const clamp = (value: number): number => Math.max(0, Math.min(1, value));
 /** From 0 to 1 while the value goes from low to high. */
@@ -393,7 +395,116 @@ function orbit(x: number, y: number): Color {
   return mix(color, [9, 15, 46], step(0.2, night, 0.03) * 0.3 + step(0.48, night, 0.03) * 0.3 + step(0.76, night, 0.03) * 0.22);
 }
 
-const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic, volcano, orbit };
+// ---- Asteroid belt ----
+
+const nebulaAt = smooth((x, y) => rough(x, y, 260, 501, 5));
+const gasAt = smooth((x, y) => rough(x + 40 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 4), y, 150, 511, 5));
+
+function asteroids(x: number, y: number): Color {
+  const nebula = nebulaAt(x, y);
+  const gas = gasAt(x, y);
+  let color: Color = mix([15, 15, 44], [25, 24, 66], step(0.44, nebula));
+  color = mix(color, [45, 33, 92], step(0.51, nebula));
+  color = mix(color, [74, 42, 112], step(0.56, nebula));
+  color = mix(color, [112, 54, 120], step(0.61, nebula));
+  color = mix(color, [158, 76, 122], step(0.66, nebula));
+  // A second cloud, in another color.
+  color = mix(color, [24, 62, 104], step(0.56, gas) * 0.75);
+  color = mix(color, [38, 104, 132], step(0.62, gas) * 0.75);
+  return mix(color, [88, 164, 170], step(0.68, gas) * 0.7);
+}
+
+// ---- Ice moon ----
+
+const MOON_PLACES = Object.values(LANDMARKS.moon);
+const plainAt = smooth((x, y) => rough(x, y, 210, 521, 4));
+const ridgeBend = smooth((x, y) => rough(x, y, 150, 527, 3));
+const iceBend = smooth((x, y) => rough(x, y, 50, 531, 3) - 0.5);
+const veinWidth = smooth((x, y) => (ramp(0.5, 0.72, hills(x, y, 130, 535)) * 7 + 0.9) * ramp(1, 1.35, Math.min(...MOON_PLACES.map((place) => awayFrom(place, x, y)))) - 0.8);
+const veinEdge = (x: number, y: number): number => patches(x + iceBend(x, y) * 40, y + iceBend(x + 90, y) * 40, 150, 541).edge;
+
+function moon(x: number, y: number): Color {
+  const width = veinWidth(x, y);
+  if (width > 0.3) {
+    const edge = veinEdge(x, y);
+    // Old ice shines through the cracks.
+    if (edge < width) return mix([46, 150, 178], [126, 226, 226], step(width * 0.5, width - edge, 0.3));
+    if (edge < width + 1.8) return veinEdge(x + 2.5, y + 2.5) < edge ? [246, 247, 255] : [118, 120, 172];
+  }
+  const along = (y * 8) / LANDSCAPE_LENGTH + x * 0.0042 + (ridgeBend(x, y) - 0.5) * 4;
+  const part = ((along % 1) + 1) % 1;
+  let ground: Color = mix(mix([172, 174, 212], [190, 193, 226], step(0.35, part, 0.03)), [211, 214, 240], step(0.62, part, 0.02));
+  ground = mix(ground, [150, 151, 196], step(0.85, part, 0.01) * step(0.46, hills(x, y, 110, 545), 0.1));
+  // The dark plains.
+  const plain = plainAt(x, y);
+  ground = mix(ground, mix([128, 128, 176], [142, 143, 190], step(0.5, hills(x, y, 26, 549))), step(0.56, plain));
+  return mix(ground, [110, 110, 160], step(0.63, plain));
+}
+
+// ---- Alien jungle ----
+
+const JUNGLE_PLACES = Object.values(LANDMARKS.jungle);
+const mossAt = smooth((x, y) => rough(x, y, 90, 551, 4));
+/** Above 0.565 is water. */
+const swampAt = smooth((x, y) => 0.565 + (1 - Math.min(...LAKES.map((lake) => awayFrom(lake, x, y)))) * 0.14 + (rough(x, y, 60, 561, 3) - 0.5) * 0.15);
+const growthAt = smooth((x, y) => rough(x, y, 150, 571, 3));
+
+function jungle(x: number, y: number): Color {
+  const swamp = swampAt(x, y);
+  if (swamp > 0.565) {
+    // Water that gives light.
+    if (swamp < 0.574) return [150, 250, 226];
+    const wave = (hills(x, y, 14, 565) - 0.5) * 0.03;
+    return mix(mix([56, 186, 196], [32, 126, 172], step(0.6, swamp + wave)), [24, 84, 142], step(0.64, swamp + wave));
+  }
+  if (swamp > 0.552) return [32, 92, 92];
+  const moss = mossAt(x, y);
+  const brush = hills(x, y, 17, 575);
+  let ground: Color = mix([46, 44, 84], [56, 54, 98], step(0.5, brush));
+  ground = mix(ground, mix([40, 84, 98], [48, 100, 106], step(0.5, brush)), step(0.46, moss));
+  ground = mix(ground, mix([54, 122, 110], [70, 142, 114], step(0.5, brush)), step(0.57, moss));
+  return mix(ground, [104, 62, 122], step(0.68, 1 - moss) * 0.8);
+}
+
+// ---- Mothership ----
+
+/** One plate of the hull: which one this is, and the place on it. */
+function hullPlate(x: number, y: number): { id: number; u: number; v: number; size: number } {
+  for (const size of [100, 50, 25]) {
+    const [column, row] = [Math.floor(x / size), Math.floor(y / size)];
+    const rows = LANDSCAPE_LENGTH / size;
+    const id = random(column, ((row % rows) + rows) % rows, 581 + size);
+    if (size === 25 || id < 0.36) return { id: random(column, ((row % rows) + rows) % rows, 587 + size), u: x - column * size, v: y - row * size, size };
+  }
+  throw new Error('No plate');
+}
+
+const HULL: readonly Color[] = [[82, 90, 124], [94, 103, 138], [106, 116, 152], [74, 81, 114], [94, 103, 138]];
+
+function mothership(x: number, y: number): Color {
+  // A trench along the whole ship, with a few across.
+  const along = Math.abs(x - 200);
+  const across = Math.abs((((y - 245) % 400) + 400) % 400 - 200);
+  const trench = Math.min(along / 17, across / 11);
+  if (trench < 1) {
+    if (along < 1.5 && y % 40 < 24) return [132, 240, 255];
+    if (along < 3.4 && y % 40 < 24) return [48, 112, 148];
+    if (along >= 17 && across < 1.2 && x % 40 < 22) return [255, 150, 222];
+    // The side towards the sun lies in the shadow.
+    return (along < 17 && x < 190) || (along >= 17 && (((y - 245) % 400) + 400) % 400 < 195) ? [30, 32, 58] : y % 20 < 1.4 ? [34, 37, 64] : [46, 50, 82];
+  }
+  if (along < 20 || across < 13.5) return [150, 160, 194];
+  const { id, u, v, size } = hullPlate(x, y);
+  if (u < 1.2 || v < 1.2) return [140, 150, 184];
+  if (u > size - 1.5 || v > size - 1.5) return [44, 48, 78];
+  const tone = HULL[Math.floor(id * 97) % HULL.length]!;
+  // Some plates have stripes or a colored edge.
+  if (id > 0.9 && v > size * 0.3 && v < size * 0.44) return [158, 46, 74];
+  if (id < 0.1 && size < 100 && (u + v) % 12 < 5) return [66, 72, 104];
+  return mix(tone, [122, 132, 168], (1 - step(size * 0.52, u + v * 0.7, 0.6)) * 0.35);
+}
+
+const LANDSCAPES: Record<Theme, (x: number, y: number) => Color> = { earth, ocean, desert, arctic, volcano, orbit, asteroids, moon, jungle, mothership };
 
 // ---- Trees and other details ----
 
@@ -545,9 +656,73 @@ function decorateOrbit(context: Context): void {
   }
 }
 
-const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic, volcano: decorateVolcano, orbit: decorateOrbit };
+/** Stars, and rocks that are far away. */
+function decorateAsteroids(context: Context): void {
+  for (const { x, y, chance, kind } of spots(13, 601)) {
+    if (chance > 0.62) continue;
+    context.fillStyle = kind > 0.85 ? '#ffd9a8' : kind > 0.7 ? '#a8dcff' : 'rgb(255 255 255 / 0.8)';
+    const size = chance < 0.03 ? 1.5 : 0.35 + chance * 0.8;
+    context.beginPath();
+    context.arc(x, y, size, 0, Math.PI * 2);
+    context.fill();
+    if (chance > 0.03) continue;
+    context.fillRect(x - 4, y - 0.3, 8, 0.6);
+    context.fillRect(x - 0.3, y - 4, 0.6, 8);
+  }
+  for (const { x, y, chance, kind } of spots(38, 611)) {
+    if (chance > 0.4 || y < 16 || y > LANDSCAPE_LENGTH - 16) continue;
+    drawFarRock(context, x, y, 2 + chance * 18, kind * 9);
+  }
+}
 
-const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)', volcano: 'rgb(40 24 92 / 0.12)', orbit: 'rgb(16 28 96 / 0.2)' };
+function decorateMoon(context: Context): void {
+  for (const { x, y, chance, kind } of spots(30, 621)) {
+    const size = chance < 0.12 ? 10 + kind * 7 : 2.5 + kind * 4;
+    if (chance > 0.55 || y < size + 4 || y > LANDSCAPE_LENGTH - size - 4 || veinEdge(x, y) < veinWidth(x, y) + size + 3 || !isFree(MOON_PLACES, x, y, 1.2)) continue;
+    drawMoonCrater(context, x, y, size, kind * 9);
+  }
+  drawMoonLandmarks(context);
+}
+
+function decorateJungle(context: Context, length: number): void {
+  const { crowns, ferns } = getAlienTrees();
+  const planted: Planted[] = [];
+  for (const { x, y, chance, kind } of spots(12.5, 631)) {
+    if (swampAt(x, y) > 0.54 || !isFree(JUNGLE_PLACES, x, y, 1.1)) continue;
+    const isForest = growthAt(x, y) > 0.55;
+    if (!isForest && chance > 0.14) continue;
+    const images = isForest && kind > 0.1 ? crowns : ferns;
+    planted.push({ image: images[Math.floor(kind * 97) % images.length]!, x, y, size: 0.72 + chance * 0.42 });
+  }
+  for (const { x, y, chance, kind } of spots(20, 641)) {
+    if (chance > 0.42 || y < 8 || y > LANDSCAPE_LENGTH - 8 || swampAt(x, y) > 0.54 || growthAt(x, y) > 0.55 || !isFree(JUNGLE_PLACES, x, y)) continue;
+    drawGlowPlant(context, x, y, kind, 0.7 + chance);
+  }
+  drawJungleLandmarks(context);
+  plant(context, planted, length);
+}
+
+function decorateMothership(context: Context): void {
+  for (const { x, y, chance, kind } of spots(25, 651)) {
+    const [column, row] = [Math.round(x / 25) * 25 + 12.5, Math.floor(y / 25) * 25 + 12.5];
+    if (chance > 0.34 || Math.abs(column - 200) < 32 || Math.abs((((row - 245) % 400) + 400) % 400 - 200) < 26 || !isFree(Object.values(LANDMARKS.mothership), column, row, 1.15)) continue;
+    drawHullDetail(context, column, row, kind);
+  }
+  drawMothershipLandmarks(context);
+}
+
+const DECORATIONS: Record<Theme, (context: Context, length: number) => void> = { earth: decorateEarth, ocean: decorateOcean, desert: decorateDesert, arctic: decorateArctic, volcano: decorateVolcano, orbit: decorateOrbit, asteroids: decorateAsteroids, moon: decorateMoon, jungle: decorateJungle, mothership: decorateMothership };
+
+const HAZE: Record<Theme, string> = { earth: 'rgb(38 62 128 / 0.15)', ocean: 'rgb(38 62 128 / 0.15)', desert: 'rgb(150 62 52 / 0.1)', arctic: 'rgb(38 62 128 / 0.1)', volcano: 'rgb(40 24 92 / 0.12)', orbit: 'rgb(16 28 96 / 0.2)', asteroids: 'rgb(12 12 60 / 0.15)', moon: 'rgb(38 42 128 / 0.1)', jungle: 'rgb(30 20 92 / 0.12)', mothership: 'rgb(20 24 84 / 0.18)' };
+
+/** What hangs above the ground, for where the ground is far away. */
+const FRONTS: Partial<Record<Theme, (context: Context) => void>> = { orbit: drawOrbitLandmarks, asteroids: drawAsteroidLandmarks };
+/** Only where there is air. */
+const CLOUDS: Partial<Record<Theme, readonly [string, string, string]>> = {
+  earth: ['#b4c8ea', '#dbe6f8', '#ffffff'], ocean: ['#b4c8ea', '#dbe6f8', '#ffffff'], desert: ['#b4c8ea', '#dbe6f8', '#ffffff'], arctic: ['#b4c8ea', '#dbe6f8', '#ffffff'],
+  // Smoke above the volcano, and mist above the jungle.
+  volcano: ['#3f3850', '#5c536d', '#7d728c'], jungle: ['#5b6fb4', '#7fa0d0', '#a9d0e6'],
+};
 
 // ---- Pictures ----
 
@@ -567,37 +742,38 @@ function paint(canvas: HTMLCanvasElement, dot: (column: number, row: number, int
   context.putImageData(image, 0, 0);
 }
 
-/** The stations around the Earth, without anything behind them. */
-function createFront(length = LANDSCAPE_LENGTH): HTMLCanvasElement {
-  const canvas = createCanvas(WIDTH * SHARP, length * SHARP);
+/** The stations or the asteroids, without anything behind them. */
+function createFront(draw: (context: Context) => void, length = LANDSCAPE_LENGTH, sharp = SHARP): HTMLCanvasElement {
+  const canvas = createCanvas(WIDTH * sharp, length * sharp);
   const context = canvas.getContext('2d')!;
-  context.scale(SHARP, SHARP);
-  drawOrbitLandmarks(context);
+  context.scale(sharp, sharp);
+  draw(context);
   return canvas;
 }
 
 /** A small picture of the level, from the start of the landscape. */
 export function createPreview(theme: Theme, length: number): HTMLCanvasElement {
-  const canvas = createGround(theme, length);
-  if (theme === 'orbit') canvas.getContext('2d')!.drawImage(createFront(length), 0, 0, WIDTH, length);
+  const canvas = createGround(theme, length, PREVIEW.detail, PREVIEW.sharp);
+  const front = FRONTS[theme];
+  if (front) canvas.getContext('2d')!.drawImage(createFront(front, length, PREVIEW.sharp), 0, 0, WIDTH, length);
   return canvas;
 }
 
-function createGround(theme: Theme, length = LANDSCAPE_LENGTH): HTMLCanvasElement {
-  const colors = createCanvas(WIDTH * DETAIL, length * DETAIL);
+function createGround(theme: Theme, length = LANDSCAPE_LENGTH, detail = DETAIL, sharp = SHARP): HTMLCanvasElement {
+  const colors = createCanvas(WIDTH * detail, length * detail);
   const landscape = LANDSCAPES[theme];
   paint(colors, (column, row, into, at) => {
-    const color = landscape(column / DETAIL, row / DETAIL);
+    const color = landscape(column / detail, row / detail);
     into[at] = color[0];
     into[at + 1] = color[1];
     into[at + 2] = color[2];
     into[at + 3] = 255;
   });
-  const canvas = createCanvas(WIDTH * SHARP, length * SHARP);
+  const canvas = createCanvas(WIDTH * sharp, length * sharp);
   const context = canvas.getContext('2d')!;
   context.imageSmoothingQuality = 'high';
   context.drawImage(colors, 0, 0, canvas.width, canvas.height);
-  context.scale(SHARP, SHARP);
+  context.scale(sharp, sharp);
   DECORATIONS[theme](context, length);
   // A haze makes it look far below, so the ships and bullets stand out.
   context.fillStyle = HAZE[theme];
@@ -645,16 +821,18 @@ function createCloud(seed: number, [dark, middle, light]: readonly [string, stri
   return canvas;
 }
 
-const createClouds = (theme: Theme): HTMLCanvasElement[] =>
-  // Smoke above the volcano.
-  [101, 202, 303].map((seed) => createCloud(seed, theme === 'volcano' ? ['#3f3850', '#5c536d', '#7d728c'] : ['#b4c8ea', '#dbe6f8', '#ffffff']));
+const createClouds = (theme: Theme): HTMLCanvasElement[] => {
+  const colors = CLOUDS[theme];
+  return colors ? [101, 202, 303].map((seed) => createCloud(seed, colors)) : [];
+};
 const made = new Map<Theme, Scenery>();
 
 /** Takes a moment the first time, and is remembered after that. */
 export function getScenery(theme: Theme): Scenery {
   let scenery = made.get(theme);
   if (!scenery) {
-    scenery = { ground: createGround(theme), clouds: theme === 'orbit' ? [] : createClouds(theme), ...(theme === 'orbit' && { front: createFront() }), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
+    const front = FRONTS[theme];
+    scenery = { ground: createGround(theme), clouds: createClouds(theme), ...(front && { front: createFront(front) }), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
     // A landscape takes megabytes, so only the last two are kept.
     if (made.size > 1) made.delete([...made.keys()][0]!);
     made.set(theme, scenery);

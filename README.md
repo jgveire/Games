@@ -30,14 +30,3 @@ Installing the app and playing offline need HTTPS (or localhost), so they don't 
 
 1. Create a folder with its own `index.html`; the build finds it by itself.
 2. Add a link to it in `index.html` and its name to `menu/texts.ts`.
-
-## Ideas for later
-
-Star Patrol has 6 levels: Earth, Ocean, Desert, Arctic, Volcano and Orbit. Ideas for more:
-
-| Level | Landscape | Boss |
-| --- | --- | --- |
-| Asteroid belt | Rocks to dodge | Mining giant |
-| Ice moon | Craters and geysers | Crystal spider |
-| Alien jungle | Glowing plants | Hive queen |
-| Mothership | Metal and lights | The core |

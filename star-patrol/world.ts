@@ -1,7 +1,7 @@
 // The rules of the game. Knows nothing about the page, so it can be tested on its own.
 // The field is always 400 units wide; y points down and the height depends on the screen.
 
-import { LANDSCAPE_LENGTH, LEVELS, PATHS, groundX, spaceAt } from './levels.ts';
+import { LANDMARKS, LANDSCAPE_LENGTH, LEVELS, PATHS, RAILS, groundX, spaceAt } from './levels.ts';
 import type { BossKind, Kind, Level, PickupKind, Point, Wave } from './levels.ts';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -27,14 +27,18 @@ export interface Enemy extends Place {
 export interface Shot extends Place { vx: number; vy: number }
 export interface Bullet extends Shot {
   radius: number;
-  /** A block of ice or a flame instead of a shot. */
-  look?: 'ice' | 'fire';
+  /** Something else than a shot. */
+  look?: 'ice' | 'fire' | 'crystal' | 'spore';
+  /** Seconds until it bursts into shots. */
+  fuse?: number;
+  /** Seconds left of following the ship. */
+  follows?: number;
 }
 export interface Pickup extends Place { kind: PickupKind; time: number }
 /** A tentacle that comes down over the whole height, after a warning. */
 export interface Strike { x: number; time: number }
-/** A burning rock on its way to this place. */
-export interface Impact extends Place { time: number }
+/** A burning rock on its way to this place, or a geyser that moves along with the ground. */
+export interface Impact extends Place { time: number; isGeyser?: boolean }
 /** A laser of the battle station; it moves from one angle to the next. 0 is straight down. */
 export interface Beam { angles: readonly number[]; time: number }
 export interface Boss extends Place {
@@ -69,7 +73,7 @@ export interface Controls {
 /** What happened, for the sounds and effects. */
 export type GameEvent =
   | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' }
-  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact'; x: number; y: number }
+  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
 
@@ -85,6 +89,10 @@ const STRIKE_HALF_WIDTH = 22;
 export const IMPACT_WARNING = 1.4;
 export const IMPACT_SIZE = 40;
 const IMPACT_SECONDS = 0.12;
+export const GEYSER_SECONDS = 0.5;
+const GEYSERS = Object.entries(LANDMARKS.moon).filter(([name]) => name.startsWith('geyser')).map(([, place]) => place);
+/** How fast a spore turns towards the ship. */
+const SPORE_TURN = 0.85;
 /** The steps of a dive, in seconds after its start: gone, up again at the ship, down again, back at the top. */
 export const DIVE = { gone: 0.6, rises: 1.9, leaves: 3, back: 3.7, ends: 4.2 };
 export const DIVE_SIZE = 58;
@@ -92,6 +100,7 @@ export const DIVE_SIZE = 58;
 const GUARDS: Partial<Record<BossKind, { count: number; health: number; size: number; away: number }>> = {
   fortress: { count: 8, health: 7, size: 27, away: 94 },
   station: { count: 4, health: 17, size: 25, away: 100 },
+  core: { count: 6, health: 11, size: 29, away: 92 },
 };
 /** How far the shield of the battle station reaches. */
 export const BUBBLE_SIZE = 72;
@@ -113,6 +122,7 @@ const ENEMIES: Record<Kind, { health: number; width: number; height: number; poi
   medium: { health: 12, width: 26, height: 22, points: 150, reload: 1.5 },
   heavy: { health: 55, width: 58, height: 30, points: 500, reload: 1.35 },
   ground: { health: 7, width: 18, height: 20, points: 120, reload: 1.9 },
+  rock: { health: 9, width: 24, height: 24, points: 80, reload: Infinity },
 };
 export const BOSSES: Record<BossKind, { width: number; height: number; y: number; points: number }> = {
   bomber: { width: 120, height: 42, y: 130, points: 5000 },
@@ -121,6 +131,10 @@ export const BOSSES: Record<BossKind, { width: number; height: number; y: number
   fortress: { width: 62, height: 58, y: 155, points: 8000 },
   dragon: { width: 44, height: 64, y: 150, points: 9000 },
   station: { width: 58, height: 58, y: 158, points: 12000 },
+  giant: { width: 66, height: 52, y: 145, points: 13000 },
+  spider: { width: 44, height: 56, y: 160, points: 14000 },
+  queen: { width: 42, height: 66, y: 150, points: 15000 },
+  core: { width: 50, height: 50, y: 165, points: 20000 },
 };
 const DIFFICULTIES: Record<Difficulty, { speed: number; reload: number; health: number }> = {
   easy: { speed: 0.75, reload: 1.6, health: 0.8 },
@@ -149,6 +163,10 @@ const ATTACKS = {
   fortress: { calm: ['wall', 'burst', 'fan'], angry: ['wall', 'burst', 'spiral', 'wall', 'ring'] },
   dragon: { calm: ['breath', 'meteors', 'fan'], angry: ['meteors', 'breath', 'burst', 'meteors', 'spiral'] },
   station: { calm: ['burst', 'lasers', 'ring'], angry: ['lasers', 'spiral', 'burst', 'lasers', 'ring', 'fan'] },
+  giant: { calm: ['boulders', 'fan', 'strike'], angry: ['strike', 'boulders', 'spiral', 'strike', 'burst'] },
+  spider: { calm: ['crystals', 'geysers', 'burst'], angry: ['crystals', 'spiral', 'geysers', 'crystals', 'ring'] },
+  queen: { calm: ['swarm', 'spores', 'fan'], angry: ['spores', 'swarm', 'burst', 'spores', 'spiral'] },
+  core: { calm: ['ring', 'lasers', 'strike'], angry: ['lasers', 'spiral', 'strike', 'swarm', 'lasers', 'burst'] },
 } as const;
 type Attack = (typeof ATTACKS)[BossKind]['calm' | 'angry'][number];
 
@@ -273,6 +291,7 @@ export class World {
     this.enemies = this.enemies.filter((enemy) => !this.isGone(enemy));
     this.moveOn(dt);
     this.movePickups(dt);
+    this.changeBullets(dt);
 
     for (const thing of [...this.shots, ...this.bullets]) {
       thing.x += thing.vx * dt;
@@ -367,18 +386,19 @@ export class World {
     const middle = (wave.count - 1) / 2;
     return Array.from({ length: wave.count }, (_, index) => {
       const delay = wave.spread ? Math.abs(index - middle) * 0.28 : index * (wave.gap ?? 0);
-      return {
-        at: wave.at + delay,
-        enemy: {
-          kind: wave.kind, path: wave.path, time: 0, mirror: wave.mirror ?? false,
-          offset: wave.spread ? (index - middle) * wave.spread : 0,
-          x: 0, y: -60, angle: 0, flash: 0, driven: 0,
-          health: ENEMIES[wave.kind].health * this.settings.health,
-          nextShot: ENEMIES[wave.kind].reload * this.settings.reload * (0.4 + this.random() * 0.6),
-          drop: index === wave.count - 1 ? wave.drop : undefined,
-        },
-      };
+      return { at: wave.at + delay, enemy: this.create(wave, index) };
     });
+  }
+
+  private create({ kind, path, count, spread, scatter, mirror = false, drop }: Wave, index = 0): Enemy {
+    return {
+      kind, path, time: 0, mirror,
+      offset: scatter ? (this.random() - 0.5) * (WIDTH - 60) : spread ? (index - (count - 1) / 2) * spread : 0,
+      x: 0, y: -60, angle: 0, flash: 0, driven: 0,
+      health: ENEMIES[kind].health * this.settings.health,
+      nextShot: ENEMIES[kind].reload * this.settings.reload * (0.4 + this.random() * 0.6),
+      drop: index === count - 1 ? drop : undefined,
+    };
   }
 
   private arrive(enemy: Enemy): void {
@@ -388,7 +408,7 @@ export class World {
       enemy.x = groundX(theme, y);
       enemy.y = -40;
       // On the rail, or anywhere in the free space.
-      if (theme !== 'orbit') enemy.x += (this.random() - 0.5) * 40;
+      if (!RAILS[theme]) enemy.x += (this.random() - 0.5) * 40;
     }
     this.enemies.push(enemy);
   }
@@ -421,10 +441,11 @@ export class World {
     const { theme } = this.plan;
     const y = enemy.y - this.distance;
     const way = DRIVE_SPEED * dt;
-    if (theme === 'orbit') {
-      enemy.angle = Math.atan2(groundX(theme, y - 5) - groundX(theme, y + 5), 10);
+    const rail = RAILS[theme];
+    if (rail) {
+      enemy.angle = Math.atan2(rail(y - 5) - rail(y + 5), 10);
       enemy.y += way * Math.cos(enemy.angle);
-      enemy.x = groundX(theme, y + way * Math.cos(enemy.angle));
+      enemy.x = rail(y + way * Math.cos(enemy.angle));
       enemy.driven += way;
       return;
     }
@@ -449,6 +470,29 @@ export class World {
   private shoot({ x, y }: Place, angle: number, speed = 1, radius = 5, look?: Bullet['look']): void {
     const fast = BULLET_SPEED * speed * this.settings.speed;
     this.bullets.push({ x, y, vx: Math.sin(angle) * fast, vy: Math.cos(angle) * fast, radius, ...(look && { look }) });
+  }
+
+  /** Crystals burst, and spores follow the ship for a while. */
+  private changeBullets(dt: number): void {
+    for (const bullet of this.bullets) {
+      if (bullet.follows && bullet.follows > 0) {
+        bullet.follows -= dt;
+        const angle = Math.atan2(bullet.vx, bullet.vy);
+        const off = ((this.aimAngle(bullet) - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        const next = angle + Math.max(-SPORE_TURN * dt, Math.min(SPORE_TURN * dt, off));
+        const speed = Math.hypot(bullet.vx, bullet.vy);
+        Object.assign(bullet, { vx: Math.sin(next) * speed, vy: Math.cos(next) * speed });
+      }
+      if (bullet.fuse) bullet.fuse -= dt;
+    }
+    const isDone = ({ fuse }: Bullet): boolean => fuse !== undefined && fuse <= 0;
+    const done = this.bullets.filter(isDone);
+    if (!done.length) return;
+    this.bullets = this.bullets.filter((bullet) => !isDone(bullet));
+    for (const { x, y } of done) {
+      this.events.push({ type: 'burst', x, y });
+      for (let i = 0; i < 8; i++) this.shoot({ x, y }, ((i + 0.5) / 8) * Math.PI * 2, 0.8);
+    }
   }
 
   /** Towards the ship; 0 is straight down. */
@@ -492,7 +536,7 @@ export class World {
     const index = guardsAround(boss).findIndex((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < GUARDS[boss.kind]!.size);
     if (index < 0) return false;
     const left = --boss.guards![index]!;
-    this.events.push(left > 0 ? { type: 'spark', x, y } : boss.kind === 'station' ? { type: 'boom', x, y, kind: 'medium' } : { type: 'crack', x, y });
+    this.events.push(left > 0 ? { type: 'spark', x, y } : boss.kind === 'fortress' ? { type: 'crack', x, y } : { type: 'boom', x, y, kind: 'medium' });
     return true;
   }
 
@@ -537,9 +581,11 @@ export class World {
     for (const impact of this.impacts) {
       const before = impact.time;
       impact.time += dt;
-      if (before <= IMPACT_WARNING && impact.time > IMPACT_WARNING) this.events.push({ type: 'impact', x: impact.x, y: impact.y });
+      if (impact.isGeyser) impact.y += SCROLL_SPEED * dt;
+      if (before <= IMPACT_WARNING && impact.time > IMPACT_WARNING) this.events.push({ type: impact.isGeyser ? 'geyser' : 'impact', x: impact.x, y: impact.y });
     }
-    this.impacts = this.impacts.filter((impact) => impact.time < IMPACT_WARNING + IMPACT_SECONDS);
+    this.impacts = this.impacts.filter((impact) => impact.time < IMPACT_WARNING + (impact.isGeyser ? GEYSER_SECONDS : IMPACT_SECONDS));
+    if (this.plan.theme === 'moon' && this.state === 'flying') this.wakeGeysers(dt);
     for (const beam of this.beams) {
       const before = beam.time;
       beam.time += dt;
@@ -562,7 +608,16 @@ export class World {
     if (this.boss) this.moveBoss(this.boss, dt);
   }
 
-  /** New ice or generators around it. */
+  /** Each geyser on the map erupts once while it passes by, near the ship. */
+  private wakeGeysers(dt: number): void {
+    GEYSERS.forEach((place, i) => {
+      const y = (place.y + this.distance) % LANDSCAPE_LENGTH;
+      const wakes = this.height - 300 + (i % 3) * 60;
+      if (y >= wakes && y - SCROLL_SPEED * dt < wakes) this.impacts.push({ x: place.x, y, time: 0, isGeyser: true });
+    });
+  }
+
+  /** New ice, generators or plates around it. */
   private protect(boss: Boss): void {
     const guards = GUARDS[boss.kind];
     if (guards) boss.guards = Array.from({ length: guards.count }, () => Math.ceil(guards.health * this.settings.health * (0.4 + 0.2 * this.power)));
@@ -588,7 +643,7 @@ export class World {
       }
       return;
     }
-    const sway = { bomber: 85, kraken: 45, worm: 75, fortress: 55, dragon: 65, station: 45 }[boss.kind];
+    const sway = { bomber: 85, kraken: 45, worm: 75, fortress: 55, dragon: 65, station: 45, giant: 50, spider: 80, queen: 75, core: 35 }[boss.kind];
     boss.x = WIDTH / 2 + Math.sin(boss.time * 0.55) * sway;
     boss.y = y + Math.sin(boss.time * 0.9) * 14;
     if (boss.dive) this.moveDive(boss, boss.dive, dt);
@@ -671,6 +726,37 @@ export class World {
         later(i * 0.26, () => this.impacts.push(i % 2
           ? { x: 30 + this.random() * (WIDTH - 60), y: this.height - 60 - this.random() * 330, time: 0 }
           : { x: this.ship.x, y: this.ship.y, time: 0 }));
+      }
+    } else if (attack === 'geysers') {
+      for (let i = 0; i < (boss.angry ? 8 : 5); i++) {
+        // They move down with the ground, so they start a bit higher.
+        later(i * 0.3, () => this.impacts.push({
+          x: i % 2 ? 30 + this.random() * (WIDTH - 60) : this.ship.x,
+          y: (i % 2 ? this.height - 60 - this.random() * 300 : this.ship.y) - SCROLL_SPEED * IMPACT_WARNING, time: 0, isGeyser: true,
+        }));
+      }
+    } else if (attack === 'boulders') {
+      const count = boss.angry ? 7 : 5;
+      for (let i = 0; i < count; i++) later(i * 0.4, () => this.enemies.push(this.create({ at: 0, kind: 'rock', path: 'drift', count: 1, scatter: true })));
+    } else if (attack === 'swarm') {
+      const mirror = this.random() < 0.5;
+      const path = this.random() < 0.5 ? 'swoop' : 'hook';
+      for (let i = 0; i < (boss.angry ? 7 : 5); i++) later(i * 0.3, () => this.enemies.push(this.create({ at: 0, kind: 'light', path, count: 1, mirror })));
+    } else if (attack === 'crystals') {
+      const count = boss.angry ? 5 : 3;
+      for (let i = 0; i < count; i++) {
+        later(i * 0.28, () => {
+          this.shoot(mouth(), (i - (count - 1) / 2) * (boss.angry ? 0.42 : 0.6), 0.95, 10, 'crystal');
+          this.bullets.at(-1)!.fuse = 1.15 + (i % 2) * 0.35;
+        });
+      }
+    } else if (attack === 'spores') {
+      const count = boss.angry ? 6 : 5;
+      for (let i = 0; i < count; i++) {
+        later(i * 0.22, () => {
+          this.shoot(mouth(), (i - (count - 1) / 2) * 0.45, 0.78, 7, 'spore');
+          this.bullets.at(-1)!.follows = 2.2;
+        });
       }
     } else if (attack === 'lasers') {
       // They close in on both sides, and leave a way through. When it is angry that way moves to the other side.

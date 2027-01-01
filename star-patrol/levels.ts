@@ -1,9 +1,9 @@
 // What happens in each level. Positions along a path are parts of the screen: 0,0 is the top left and 1,1 the bottom right.
 
-export type Kind = 'light' | 'medium' | 'heavy' | 'ground';
+export type Kind = 'light' | 'medium' | 'heavy' | 'ground' | 'rock';
 export type PickupKind = 'power' | 'shield';
-export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano' | 'orbit';
-export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon' | 'station';
+export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano' | 'orbit' | 'asteroids' | 'moon' | 'jungle' | 'mothership';
+export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon' | 'station' | 'giant' | 'spider' | 'queen' | 'core';
 export type Point = readonly [x: number, y: number];
 
 export interface Wave {
@@ -16,6 +16,8 @@ export interface Wave {
   gap?: number;
   /** Flies side by side, this far apart, with the middle one in front. */
   spread?: number;
+  /** Each one at its own random place across the screen. */
+  scatter?: boolean;
   /** From the other side. */
   mirror?: boolean;
   /** Left by the last one of the wave. */
@@ -29,6 +31,8 @@ export const LANDSCAPE_LENGTH = 1200;
 
 export const PATHS = {
   down: { seconds: 5.5, points: [[0.5, -0.1], [0.5, 0.3], [0.5, 0.7], [0.5, 1.12]] },
+  // What falls and doesn't fly.
+  drift: { seconds: 8.5, points: [[0.5, -0.1], [0.5, 0.3], [0.5, 0.7], [0.5, 1.12]] },
   snake: { seconds: 7, points: [[0.5, -0.1], [0.2, 0.12], [0.8, 0.32], [0.2, 0.52], [0.8, 0.74], [0.5, 1.12]] },
   // In from the left, a bend in front of the ship and out again on the same side.
   hook: { seconds: 5.5, points: [[-0.12, 0.05], [0.3, 0.14], [0.78, 0.3], [0.72, 0.5], [0.35, 0.5], [-0.15, 0.36]] },
@@ -60,6 +64,12 @@ export const lavaX = (y: number): number => 200 - 60 * Math.cos(((y - 150) / (LA
 /** The rail between the space stations. */
 export const railX = (y: number): number => 200 + 100 * Math.max(-1, Math.min(1, 1.8 * Math.sin((y / LANDSCAPE_LENGTH) * Math.PI * 2)));
 
+/** The track of the mine carts, between the asteroids. */
+export const cartX = (y: number): number => 200 - 80 * Math.cos((y / (LANDSCAPE_LENGTH / 2)) * Math.PI * 2);
+
+/** Where the ground enemies can't leave their track. */
+export const RAILS: Partial<Record<Theme, (y: number) => number>> = { orbit: railX, asteroids: cartX };
+
 /** Something round in the landscape. */
 export interface Place { readonly x: number; readonly y: number; readonly size: number }
 
@@ -67,6 +77,11 @@ export const ISLANDS = [{ x: 288, y: 190, size: 62 }, { x: 242, y: 520, size: 84
 
 /** Shallow water, with corals. */
 export const REEFS = [{ x: 325, y: 805, size: 50 }, { x: 58, y: 330, size: 38 }] as const satisfies readonly Place[];
+
+/** The lakes in the jungle. */
+export const LAKES = [
+  { x: 356, y: 185, size: 56 }, { x: 40, y: 325, size: 54 }, { x: 362, y: 478, size: 58 }, { x: 34, y: 625, size: 56 }, { x: 364, y: 755, size: 54 }, { x: 34, y: 905, size: 58 }, { x: 360, y: 1003, size: 42 },
+] as const satisfies readonly Place[];
 
 export const LANDMARKS = {
   earth: {
@@ -93,6 +108,23 @@ export const LANDMARKS = {
     wheel: { x: 94, y: 212, size: 72 }, solar: { x: 92, y: 404, size: 58 }, wreck: { x: 52, y: 606, size: 34 }, satellite: { x: 344, y: 604, size: 34 },
     dock: { x: 304, y: 800, size: 74 }, dish: { x: 308, y: 990, size: 52 }, shuttle: { x: 342, y: 1146, size: 36 },
   },
+  asteroids: {
+    port: { x: 322, y: 70, size: 62 }, mine: { x: 80, y: 300, size: 76 }, refinery: { x: 312, y: 600, size: 74 },
+    crystals: { x: 82, y: 905, size: 68 }, drill: { x: 326, y: 1080, size: 54 },
+  },
+  moon: {
+    crater: { x: 92, y: 165, size: 70 }, base: { x: 304, y: 320, size: 60 }, lander: { x: 84, y: 590, size: 38 }, crystals: { x: 316, y: 735, size: 50 },
+    hollow: { x: 80, y: 905, size: 48 }, telescope: { x: 302, y: 1010, size: 46 },
+    geyserA: { x: 112, y: 405, size: 24 }, geyserB: { x: 306, y: 545, size: 24 }, geyserC: { x: 122, y: 745, size: 24 }, geyserD: { x: 128, y: 1085, size: 24 }, geyserE: { x: 318, y: 130, size: 24 },
+  },
+  jungle: {
+    tree: { x: 88, y: 170, size: 70 }, hive: { x: 312, y: 325, size: 54 }, pool: { x: 86, y: 475, size: 58 }, temple: { x: 310, y: 620, size: 54 },
+    mushrooms: { x: 82, y: 765, size: 50 }, flower: { x: 306, y: 885, size: 58 }, pods: { x: 86, y: 1040, size: 46 }, wreck: { x: 326, y: 1110, size: 40 },
+  },
+  mothership: {
+    reactor: { x: 92, y: 150, size: 70 }, bridge: { x: 308, y: 330, size: 64 }, hangar: { x: 88, y: 475, size: 60 }, cannon: { x: 310, y: 640, size: 58 },
+    fans: { x: 86, y: 790, size: 56 }, dish: { x: 314, y: 900, size: 46 }, silos: { x: 90, y: 1050, size: 52 }, mast: { x: 322, y: 1110, size: 40 },
+  },
 } as const satisfies Record<Theme, Record<string, Place>>;
 
 /** How far a place is from the middle of something: 1 is about the edge. */
@@ -107,14 +139,15 @@ const LAVA_REACH = 42;
 
 /** How far this place is from the river, the lava and everything that stands in the landscape. */
 export function spaceAt(theme: Theme, x: number, y: number): number {
-  const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : [])];
+  const places: readonly Place[] = [...Object.values(LANDMARKS[theme]), ...(theme === 'ocean' ? [...ISLANDS, ...REEFS] : theme === 'jungle' ? LAKES : [])];
   return Math.min(theme === 'earth' ? Math.abs(x - riverX(y)) - RIVER_REACH : theme === 'volcano' ? Math.abs(x - lavaX(y)) - LAVA_REACH : Infinity,
     ...places.map((place) => (awayFrom(place, x, y) - 1) * place.size));
 }
 
-/** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. In orbit there is only the rail. */
+/** Where a tank stays out of the river or the lava, and off the buildings, or a boat off the islands. On a rail there is no choice. */
 export function groundX(theme: Theme, y: number): number {
-  if (theme === 'orbit') return railX(y);
+  const rail = RAILS[theme];
+  if (rail) return rail(y);
   const space = (x: number): number => spaceAt(theme, x, y);
   return [60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].reduce((best, x) => (space(x) > space(best) ? x : best));
 }
@@ -309,6 +342,141 @@ const ORBIT: Level = {
   ],
 };
 
+const ASTEROIDS: Level = {
+  theme: 'asteroids',
+  boss: 'giant',
+  bossHealth: 330,
+  waves: [
+    { at: 1.5, kind: 'rock', path: 'drift', count: 5, gap: 0.9, scatter: true },
+    { at: 5, kind: 'light', path: 'cross', count: 6, gap: 0.34 },
+    { at: 7, kind: 'light', path: 'cross', count: 6, gap: 0.34, mirror: true, drop: 'power' },
+    { at: 11, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 12, kind: 'rock', path: 'drift', count: 7, gap: 0.8, scatter: true },
+    { at: 17, kind: 'medium', path: 'hover', count: 1 },
+    { at: 17.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 22, kind: 'light', path: 'snake', count: 9, gap: 0.32 },
+    { at: 27, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 31, kind: 'rock', path: 'drift', count: 8, gap: 0.7, scatter: true },
+    { at: 33, kind: 'light', path: 'swoop', count: 7, gap: 0.32 },
+    { at: 38, kind: 'medium', path: 'down', count: 3, spread: 115, drop: 'shield' },
+    { at: 41, kind: 'ground', path: 'ground', count: 4, gap: 1.4 },
+    { at: 43, kind: 'light', path: 'eight', count: 9, gap: 0.3 },
+    { at: 48, kind: 'rock', path: 'drift', count: 9, gap: 0.6, scatter: true, drop: 'power' },
+    { at: 53, kind: 'light', path: 'hook', count: 7, gap: 0.3 },
+    { at: 55.5, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true },
+    { at: 59, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 62, kind: 'rock', path: 'drift', count: 7, gap: 0.9, scatter: true },
+    { at: 66, kind: 'ground', path: 'ground', count: 4, gap: 1.3 },
+    { at: 68, kind: 'medium', path: 'hover', count: 1 },
+    { at: 68.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'power' },
+    { at: 72, kind: 'light', path: 'zigzag', count: 9, gap: 0.3 },
+    { at: 76, kind: 'rock', path: 'drift', count: 10, gap: 0.55, scatter: true },
+    { at: 80, kind: 'light', path: 'down', count: 5, spread: 72, drop: 'shield' },
+  ],
+};
+
+const MOON: Level = {
+  theme: 'moon',
+  boss: 'spider',
+  bossHealth: 330,
+  waves: [
+    { at: 2, kind: 'light', path: 'loop', count: 8, gap: 0.34 },
+    { at: 6, kind: 'light', path: 'loop', count: 8, gap: 0.34, mirror: true, drop: 'power' },
+    { at: 10, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 12, kind: 'medium', path: 'hover', count: 1 },
+    { at: 12.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 17, kind: 'light', path: 'slide', count: 9, gap: 0.3 },
+    { at: 22, kind: 'medium', path: 'snake', count: 4, gap: 0.9, drop: 'power' },
+    { at: 27, kind: 'heavy', path: 'hoverMiddle', count: 1 },
+    { at: 29, kind: 'light', path: 'cross', count: 7, gap: 0.3 },
+    { at: 31, kind: 'light', path: 'cross', count: 7, gap: 0.3, mirror: true, drop: 'shield' },
+    { at: 36, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
+    { at: 37, kind: 'light', path: 'whirl', count: 11, gap: 0.3 },
+    { at: 43, kind: 'medium', path: 'down', count: 3, spread: 115, drop: 'power' },
+    { at: 47, kind: 'light', path: 'swoop', count: 8, gap: 0.3 },
+    { at: 49, kind: 'light', path: 'swoop', count: 8, gap: 0.3, mirror: true },
+    { at: 54, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 57, kind: 'medium', path: 'hover', count: 1 },
+    { at: 57.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 61, kind: 'ground', path: 'ground', count: 4, gap: 1.3 },
+    { at: 63, kind: 'light', path: 'eight', count: 10, gap: 0.28 },
+    { at: 69, kind: 'medium', path: 'snake', count: 5, gap: 0.8, mirror: true, drop: 'power' },
+    { at: 73, kind: 'light', path: 'hook', count: 8, gap: 0.28 },
+    { at: 76, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 80, kind: 'light', path: 'down', count: 5, spread: 72 },
+  ],
+};
+
+const JUNGLE: Level = {
+  theme: 'jungle',
+  boss: 'queen',
+  bossHealth: 310,
+  waves: [
+    { at: 2, kind: 'light', path: 'zigzag', count: 8, gap: 0.32 },
+    { at: 5, kind: 'light', path: 'zigzag', count: 8, gap: 0.32, mirror: true, drop: 'power' },
+    { at: 10, kind: 'medium', path: 'down', count: 3, spread: 115 },
+    { at: 12, kind: 'ground', path: 'ground', count: 4, gap: 1.4, drop: 'shield' },
+    { at: 15, kind: 'light', path: 'whirl', count: 11, gap: 0.3 },
+    { at: 21, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 25, kind: 'light', path: 'hook', count: 8, gap: 0.28 },
+    { at: 27, kind: 'light', path: 'hook', count: 8, gap: 0.28, mirror: true },
+    { at: 31, kind: 'medium', path: 'hover', count: 1 },
+    { at: 31.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 35, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
+    { at: 36, kind: 'light', path: 'eight', count: 10, gap: 0.28 },
+    { at: 41, kind: 'medium', path: 'snake', count: 5, gap: 0.8, drop: 'power' },
+    { at: 46, kind: 'light', path: 'swoop', count: 9, gap: 0.28 },
+    { at: 48, kind: 'light', path: 'swoop', count: 9, gap: 0.28, mirror: true },
+    { at: 53, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 55, kind: 'light', path: 'loop', count: 9, gap: 0.3 },
+    { at: 60, kind: 'ground', path: 'ground', count: 5, gap: 1.2 },
+    { at: 61, kind: 'medium', path: 'hover', count: 1 },
+    { at: 61.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 64, kind: 'light', path: 'snake', count: 10, gap: 0.28, drop: 'power' },
+    { at: 69, kind: 'medium', path: 'down', count: 3, spread: 120 },
+    { at: 72, kind: 'light', path: 'cross', count: 8, gap: 0.28 },
+    { at: 74, kind: 'light', path: 'cross', count: 8, gap: 0.28, mirror: true },
+    { at: 77, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 81, kind: 'light', path: 'whirl', count: 10, gap: 0.28 },
+  ],
+};
+
+const MOTHERSHIP: Level = {
+  theme: 'mothership',
+  boss: 'core',
+  bossHealth: 330,
+  waves: [
+    { at: 2, kind: 'light', path: 'swoop', count: 8, gap: 0.3 },
+    { at: 4, kind: 'light', path: 'swoop', count: 8, gap: 0.3, mirror: true, drop: 'power' },
+    { at: 8, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
+    { at: 10, kind: 'medium', path: 'hover', count: 1 },
+    { at: 10.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
+    { at: 14, kind: 'light', path: 'eight', count: 10, gap: 0.28 },
+    { at: 19, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
+    { at: 22, kind: 'light', path: 'down', count: 5, spread: 72 },
+    { at: 25, kind: 'medium', path: 'snake', count: 5, gap: 0.8 },
+    { at: 29, kind: 'ground', path: 'ground', count: 5, gap: 1.2, drop: 'shield' },
+    { at: 31, kind: 'light', path: 'cross', count: 8, gap: 0.28 },
+    { at: 33, kind: 'light', path: 'cross', count: 8, gap: 0.28, mirror: true },
+    { at: 37, kind: 'medium', path: 'down', count: 3, spread: 120, drop: 'power' },
+    { at: 41, kind: 'light', path: 'whirl', count: 12, gap: 0.28 },
+    { at: 46, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 49, kind: 'medium', path: 'hover', count: 1 },
+    { at: 49.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
+    { at: 53, kind: 'light', path: 'hook', count: 8, gap: 0.28 },
+    { at: 55, kind: 'light', path: 'hook', count: 8, gap: 0.28, mirror: true },
+    { at: 58, kind: 'ground', path: 'ground', count: 5, gap: 1.2 },
+    { at: 60, kind: 'medium', path: 'snake', count: 5, gap: 0.8, mirror: true, drop: 'power' },
+    { at: 64, kind: 'light', path: 'zigzag', count: 10, gap: 0.27 },
+    { at: 68, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
+    { at: 71, kind: 'light', path: 'slide', count: 9, gap: 0.28 },
+    { at: 74, kind: 'medium', path: 'down', count: 3, spread: 120 },
+    { at: 77, kind: 'ground', path: 'ground', count: 4, gap: 1.2 },
+    { at: 79, kind: 'light', path: 'swoop', count: 9, gap: 0.27, mirror: true },
+    { at: 81, kind: 'light', path: 'swoop', count: 9, gap: 0.27, drop: 'power' },
+  ],
+};
+
 /** In the order in which they are played. */
-export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC, VOLCANO, ORBIT];
+export const LEVELS: readonly Level[] = [EARTH, OCEAN, DESERT, ARCTIC, VOLCANO, ORBIT, ASTEROIDS, MOON, JUNGLE, MOTHERSHIP];
 export const LEVEL_COUNT = LEVELS.length;
