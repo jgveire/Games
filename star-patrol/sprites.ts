@@ -1157,6 +1157,9 @@ const PARTS = {
 /** Also for the explanation on the page. */
 export const createPickup = (kind: PickupKind, scale: number): Sprite => create(38, 38, scale, drawPickup(kind));
 
+/** Also for the loading screen and the lives. */
+export const createShip = (power: number, scale: number): Sprite => create(72, 76, scale, drawShip(power));
+
 export type Sprites = ReturnType<typeof createSprites>;
 
 export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
@@ -1167,7 +1170,7 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
   };
   return {
     /** One for each step of firepower. */
-    ships: [1, 2, 3, 4, 5].map((power) => create(72, 76, scale, drawShip(power))),
+    ships: [1, 2, 3, 4, 5].map((power) => createShip(power, scale)),
     enemies: { light: enemy('light'), medium: enemy('medium'), heavy: enemy('heavy'), ground: enemy('ground') },
     /** Made when it is needed for the first time. */
     part: (name: keyof typeof PARTS): Sprite => {

@@ -47,7 +47,7 @@
     </div>
   </div>
 
-  <main id="panel">
+  <main id="panel" hidden>
     <h1 id="title"></h1>
     <div id="content">
       <p id="stars" role="img"></p>
@@ -93,6 +93,13 @@
       <button class="done" data-text="done">Done</button>
     </form>
   </dialog>
+  <!-- Covers the page until the script has painted everything. -->
+  <div id="loading">
+    <h1>Star Patrol</h1>
+    <div id="loading-ship"></div>
+    <p data-text="loading">Loading…</p>
+    <div id="progress" role="progressbar" aria-label="Loading…" data-label="loading" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+  </div>
   <script type="module" src="/star-patrol/main.ts"></script>
 </body>
 </html>

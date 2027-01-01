@@ -8,7 +8,7 @@ import { LEVELS } from './levels.ts';
 import type { PickupKind } from './levels.ts';
 import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, saveKnowsHelp, saveResult } from './progress.ts';
 import { createPreview } from './scenery.ts';
-import { createPickup } from './sprites.ts';
+import { createPickup, createShip } from './sprites.ts';
 import { TEXTS } from './texts.ts';
 import { MAX_POWER, WIDTH, World } from './world.ts';
 import type { Difficulty, GameEvent } from './world.ts';
@@ -68,7 +68,7 @@ const keys = new Set<string>();
 
 let difficulty = loadDifficulty();
 let world = new World({ level: 0, difficulty });
-let state: 'levels' | 'loading' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'levels';
+let state: 'levels' | 'loading' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'loading';
 let lastTime = 0;
 let frame = 0;
 let pointer: number | undefined;
@@ -77,6 +77,7 @@ let pointerY = 0;
 let dragX = 0;
 let dragY = 0;
 let shown = '';
+let shownLives = -1;
 let messageTimer = 0;
 
 
@@ -210,17 +211,48 @@ function showPanel(isBest = false): void {
   if (!isLevels) (goButton.hidden ? allLevelsButton : goButton).focus({ preventScroll: true });
 }
 
-/** A button with a small picture of the landscape for each level. */
-function createLevels(): void {
-  find('#levels').append(...LEVELS.map(({ theme }, level) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.innerHTML = '<strong></strong><span></span><small></small>';
-    button.prepend(createPreview(theme, WIDTH * 0.75));
-    button.querySelector('strong')!.textContent = `${level + 1}. ${texts.themes[theme]}`;
-    button.addEventListener('click', () => startLevel(level));
-    return button;
-  }));
+/** A button with a small picture of the landscape. */
+function createLevel(level: number): void {
+  const { theme } = LEVELS[level]!;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.innerHTML = '<strong></strong><span></span><small></small>';
+  button.prepend(createPreview(theme, WIDTH * 0.75));
+  button.querySelector('strong')!.textContent = `${level + 1}. ${texts.themes[theme]}`;
+  button.addEventListener('click', () => startLevel(level));
+  find('#levels').append(button);
+}
+
+/** Paints everything in steps, so the loading screen can show how far it is. */
+async function load(): Promise<void> {
+  const loading = find('#loading');
+  const progress = find('#progress');
+  find('#loading-ship').append(createShip(MAX_POWER, 4).image);
+  const steps = [
+    ...LEVELS.map((_, level) => () => createLevel(level)),
+    showPickups,
+    () => picture.prepare(LEVELS[openLevel()]!.theme),
+  ];
+  for (const [done, step] of steps.entries()) {
+    const part = (done + 1) / (steps.length + 1);
+    progress.ariaValueNow = String(Math.round(part * 100));
+    (progress.firstElementChild as HTMLElement).style.transform = `scaleX(${part})`;
+    // The browser has to show it before the next step starts.
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    step();
+  }
+  resize();
+  const isFirstTime = !knowsHelp();
+  if (isFirstTime) {
+    // Only the explanation; the levels appear when it closes.
+    state = 'levels';
+    showStatus();
+  } else {
+    showLevels();
+  }
+  await loading.animate({ opacity: [1, 0] }, { duration: 250, fill: 'forwards' }).finished;
+  loading.hidden = true;
+  if (isFirstTime) openHelp();
 }
 
 /** The explanation shows the pick-ups as they look in the game. */
@@ -253,6 +285,15 @@ function showMessage(text: string, seconds = 0, isWarning = false): void {
   if (seconds) messageTimer = window.setTimeout(() => (message.hidden = true), seconds * 1000);
 }
 
+/** One white ship for each life, in the shape of the ship without any extra firepower. */
+function showLives(): void {
+  if (world.lives === shownLives) return;
+  shownLives = world.lives;
+  const lives = find('#lives');
+  lives.ariaLabel = texts.lives(world.lives);
+  lives.replaceChildren(...Array.from({ length: world.lives }, () => createShip(1, 1.5).white));
+}
+
 function showStatus(): void {
   // The page only changes when something did, not in every frame.
   const { boss } = world;
@@ -262,9 +303,7 @@ function showStatus(): void {
   const isFlying = state === 'playing' || state === 'ending' || state === 'paused';
   find('#score').textContent = isFlying ? String(world.score) : '';
   find('#controls').hidden = !isFlying;
-  const lives = find('#lives');
-  lives.ariaLabel = texts.lives(world.lives);
-  lives.innerHTML = '<svg viewBox="22 48 56 45"><path d="M50 50 55 66 76 80V87L57 84 55 91H45L43 84 24 87V80L45 66Z"/></svg>'.repeat(world.lives);
+  showLives();
   const power = find('#power');
   power.ariaLabel = texts.firepower(world.power);
   power.innerHTML = Array.from({ length: MAX_POWER }, (_, step) => `<i${step < world.power ? ' class="on"' : ''}></i>`).join('');
@@ -327,7 +366,10 @@ goButton.addEventListener('click', () => {
   else startLevel(world.level);
 });
 const openHelp = setUpDialog(helpDialog, helpButton);
-helpDialog.addEventListener('close', saveKnowsHelp);
+helpDialog.addEventListener('close', () => {
+  saveKnowsHelp();
+  if (state === 'levels' && panel.hidden) showLevels();
+});
 allLevelsButton.addEventListener('click', showLevels);
 pauseButton.addEventListener('click', pause);
 muteButton.addEventListener('click', () => {
@@ -354,9 +396,4 @@ document.title = texts.labels.title;
 difficultySelect.value = difficulty;
 muteButton.ariaPressed = String(isMuted());
 setTouch(matchMedia('(pointer: coarse)').matches);
-createLevels();
-showPickups();
-picture.prepare(LEVELS[openLevel()]!.theme);
-resize();
-showLevels();
-if (!knowsHelp()) openHelp();
+void load();

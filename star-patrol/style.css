@@ -101,8 +101,8 @@ header > .round {
 #power { display: flex; align-items: end; gap: 3px; margin-bottom: 8px; }
 #power i { width: 9px; height: 15px; border-radius: 2px; background: rgb(8 12 24 / 0.6); transform: skewX(-14deg); }
 #power .on { background: #ffb13d; }
-#lives { display: flex; gap: 6px; min-height: 26px; }
-#lives svg { width: 24px; fill: var(--text); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
+#lives { display: flex; gap: 6px; min-height: 34px; }
+#lives canvas { width: 32px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
 
 #panel {
   position: fixed;
@@ -205,6 +205,40 @@ body:not(.touch) .touch { display: none; }
 
 /* The border keeps the arrow away from the cut corner. */
 dialog select { border-right: 10px solid #2b57d6; border-radius: 0; background: #2b57d6; clip-path: var(--cut); font-weight: 600; }
+
+/* Only moves with transform, so it goes on while the landscape is being painted. */
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  gap: 20px;
+  place-content: center;
+  justify-items: center;
+  background: linear-gradient(#0b1230, #14235a 55%, #2b57a8);
+  overflow: hidden;
+}
+#loading::before {
+  content: "";
+  position: absolute;
+  inset: -240px 0 0;
+  background:
+    radial-gradient(circle, white 1px, transparent 1.6px) 20px 30px / 130px 240px,
+    radial-gradient(circle, #9fc0ff 1px, transparent 1.6px) 85px 140px / 170px 240px,
+    radial-gradient(circle, white 1.6px, transparent 2.2px) 60px 200px / 210px 240px;
+  animation: stars 1.6s linear infinite;
+}
+@keyframes stars { to { transform: translateY(240px); } }
+#loading > * { position: relative; }
+#loading h1 { width: min(72vw, 300px); font-size: 1.6rem; }
+#loading p { color: var(--text-soft); font-weight: 600; }
+#loading-ship { width: 132px; height: 139px; animation: hover 1.4s ease-in-out infinite alternate; }
+#loading-ship canvas { display: block; width: 100%; }
+@keyframes hover { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
+#progress { width: min(72vw, 300px); height: 18px; padding: 4px; background: rgb(6 10 26 / 0.75); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+#progress div { height: 100%; background: linear-gradient(#ffe08a 2px, var(--yellow) 2px calc(100% - 3px), #c98510 calc(100% - 3px)); transform: scaleX(0); transform-origin: left; transition: transform 0.25s; }
+/* Nothing below it can be reached with the keyboard. */
+body:has(#loading:not([hidden])) header { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { #loading::before, #loading-ship { animation: none; } }
 
 /* An outline around a cut plate would be cut off too. */
 header > .round:focus-visible,
