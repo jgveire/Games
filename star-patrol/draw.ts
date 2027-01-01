@@ -6,7 +6,7 @@ import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, topRow } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, showBoss, topRow } from './world.ts';
 import type { Boss, Cannon, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -79,7 +79,7 @@ const BOSS_ENGINES: Engines = [[32, 24, 15, 30], [50, 27, 15, 27], [70, 24, 15, 
 
 export class Picture {
   private readonly canvas: HTMLCanvasElement;
-  private readonly context: CanvasRenderingContext2D;
+  private context: CanvasRenderingContext2D;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private scale = 1;
   private theme: Theme = 'earth';
@@ -110,6 +110,34 @@ export class Picture {
     this.particles = [];
     this.shake = 0;
     this.createSprites();
+  }
+
+  /** The boss of this level with all its parts, cut out. */
+  createBossPicture(world: World): HTMLCanvasElement {
+    const [width, height, scale] = [340, 300, 2];
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const { context, particles } = this;
+    this.context = canvas.getContext('2d', { willReadFrequently: true })!;
+    this.context.setTransform(scale, 0, 0, scale, (width / 2 - WIDTH / 2) * scale, 0);
+    if (this.sprites) this.drawBoss(showBoss(world.plan.boss, WIDTH / 2, height / 2), world, this.sprites);
+    const { data } = this.context.getImageData(0, 0, canvas.width, canvas.height);
+    this.context = context;
+    this.particles = particles;
+    // Without the empty space around it.
+    let [left, top, right, bottom] = [canvas.width, canvas.height, 0, 0];
+    for (let y = 0; y < canvas.height; y += 2) {
+      for (let x = 0; x < canvas.width; x += 2) {
+        if (data[(y * canvas.width + x) * 4 + 3]! < 60) continue;
+        [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x + 2), Math.min(top, y), Math.max(bottom, y + 2)];
+      }
+    }
+    const cut = document.createElement('canvas');
+    cut.width = Math.max(1, right - left);
+    cut.height = Math.max(1, bottom - top);
+    cut.getContext('2d')!.drawImage(canvas, -left, -top);
+    return cut;
   }
 
   resize(): void {

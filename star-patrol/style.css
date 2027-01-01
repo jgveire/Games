@@ -155,6 +155,17 @@ dialog h2 {
 }
 #new-best { color: var(--yellow); font-weight: 600; }
 
+#target,
+#story { margin: 0; padding: 10px 12px; background: rgb(6 10 26 / 0.6); clip-path: var(--cut); }
+#target { display: grid; gap: 6px; justify-items: center; }
+#target canvas { width: auto; max-width: 100%; height: clamp(84px, 19dvh, 150px); object-fit: contain; }
+#target figcaption { color: #ff9d8a; font-weight: 700; }
+#story { text-align: left; }
+#story strong { color: #8fb0ff; font-size: 0.875rem; }
+#story p { margin: 2px 0 0; line-height: 1.45; }
+#target[hidden],
+#story[hidden] { display: none; }
+
 #stars { font-size: 2.4rem; line-height: 1; letter-spacing: 6px; }
 .star { color: rgb(255 255 255 / 0.2); }
 .star.on { color: #ffc94a; }
@@ -204,6 +215,19 @@ body:not(.touch) .touch { display: none; }
   color: white;
   font-weight: 800;
   letter-spacing: 0.03em;
+}
+/* Leaves more room for the story on a small phone. */
+@media (max-height: 640px) {
+  #panel.briefing { max-height: calc(100dvh - 90px); gap: 10px; }
+  #panel.briefing #content { gap: 10px; }
+  #panel.briefing { padding: 4px; }
+  #panel.briefing h1 { font-size: 1.05rem; }
+  #panel.briefing #buttons { grid-template-columns: 1.3fr 1fr; }
+  #panel.briefing #buttons > * { min-height: 46px; font-size: 0.9375rem; }
+  #target canvas { height: 76px; }
+  #target,
+  #story { padding: 6px 10px; }
+  #story p { font-size: 0.9375rem; line-height: 1.35; }
 }
 #quit { display: grid; place-items: center; text-decoration: none; }
 #buttons #go,

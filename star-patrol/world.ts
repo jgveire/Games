@@ -227,6 +227,11 @@ export function bossUp({ dive }: Boss): number {
     : time < DIVE.back ? 1 - (time - DIVE.leaves) / 0.5 : (time - DIVE.back) / (DIVE.ends - DIVE.back);
   return Math.max(0, Math.min(1, part));
 }
+/** A boss to look at, with everything around it, for the briefing. */
+export const showBoss = (kind: BossKind, x: number, y: number): Boss => ({
+  kind, x, y, time: 1.2, health: 1, maxHealth: 1, angry: false, nextAttack: 9, attack: 0, flash: 0,
+  ...(GUARDS[kind] && { guards: Array<number>(GUARDS[kind].count).fill(99) }),
+});
 /** Where the blocks of ice or the generators around the boss are. */
 export const guardsAround = ({ kind, x, y, time, guards = [] }: Boss): { x: number; y: number; angle: number; health: number }[] =>
   guards.map((health, i) => {

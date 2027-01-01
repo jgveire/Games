@@ -76,7 +76,7 @@ const keys = new Set<string>();
 
 let difficulty = loadDifficulty();
 let world = new World({ level: 0, difficulty });
-let state: 'levels' | 'loading' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'loading';
+let state: 'levels' | 'loading' | 'briefing' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'loading';
 let lastTime = 0;
 let frame = 0;
 let pointer: number | undefined;
@@ -140,7 +140,7 @@ function handle(events: readonly GameEvent[]): void {
   showStatus();
 }
 
-function startLevel(level: number, power?: number): void {
+function startLevel(level: number, { power, hasBriefing = true }: { power?: number; hasBriefing?: boolean } = {}): void {
   state = 'loading';
   panel.hidden = true;
   showMessage(texts.labels.loading);
@@ -150,6 +150,14 @@ function startLevel(level: number, power?: number): void {
     world = new World({ level, difficulty, ...(power && { power }) });
     world.resize(canvas.clientWidth, canvas.clientHeight);
     picture.prepare(LEVELS[level]!.theme);
+    if (hasBriefing) {
+      // The level is ready behind it.
+      picture.draw(world, 0);
+      message.hidden = true;
+      state = 'briefing';
+      showPanel();
+      return;
+    }
     showMessage(`${texts.level(level + 1)}\n${texts.themes[LEVELS[level]!.theme]}`, 2);
     goOn();
     // The player may have left while it was loading.
@@ -196,8 +204,21 @@ const starsHtml = (stars: number): string => [1, 2, 3].map((star) => `<span clas
 function showPanel(isBest = false): void {
   const isLevels = state === 'levels';
   const isEnd = state === 'won' || state === 'lost';
+  const isBriefing = state === 'briefing';
   const hasNext = world.level + 1 < LEVELS.length;
-  find('#title').textContent = state === 'paused' ? texts.paused : state === 'won' ? (hasNext ? texts.won : texts.wonAll) : state === 'lost' ? texts.lost : texts.labels.title;
+  const { theme, boss } = world.plan;
+  panel.classList.toggle('briefing', isBriefing);
+  const target = find('#target');
+  target.hidden = !isBriefing;
+  target.querySelector('canvas')?.remove();
+  if (isBriefing) {
+    target.prepend(picture.createBossPicture(world));
+    target.querySelector('figcaption')!.textContent = texts.target(texts.bosses[boss]);
+  }
+  const isEnding = state === 'won' && !hasNext;
+  find('#story').hidden = !isBriefing && !isEnding;
+  find('#story p').textContent = isEnding ? texts.ending : texts.briefings[theme];
+  find('#title').textContent = isBriefing ? texts.mission(world.level + 1, texts.themes[theme]) : state === 'paused' ? texts.paused : state === 'won' ? (hasNext ? texts.won : texts.wonAll) : state === 'lost' ? texts.lost : texts.labels.title;
   const stars = find('#stars');
   stars.hidden = state !== 'won';
   stars.innerHTML = starsHtml(world.stars);
@@ -209,8 +230,9 @@ function showPanel(isBest = false): void {
   find('#best').textContent = String(loadResults(difficulty)[world.level]!.score);
   find('#levels').hidden = !isLevels;
   goButton.hidden = isLevels || (state === 'won' && !hasNext);
-  goButton.textContent = state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
+  goButton.textContent = isBriefing ? texts.start : state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
   allLevelsButton.hidden = isLevels;
+  allLevelsButton.textContent = isBriefing ? texts.back : texts.labels.levels;
   find('#quit').hidden = !isLevels;
   find('#content').hidden = state === 'paused';
   if (isLevels) updateLevels();
@@ -367,6 +389,8 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
     if (event.pointerId === pointer) pointer = undefined;
   });
 }
+// Otherwise letting go presses the button of a dialog that opened under the finger.
+canvas.addEventListener('touchend', (event) => event.preventDefault());
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 document.addEventListener('keydown', (event) => {
@@ -382,10 +406,10 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 
 goButton.addEventListener('click', () => {
-  if (state === 'paused') goOn();
+  if (state === 'paused' || state === 'briefing') goOn();
   // Keeps the firepower when flying on.
-  else if (state === 'won') startLevel(world.level + 1, world.power);
-  else startLevel(world.level);
+  else if (state === 'won') startLevel(world.level + 1, { power: world.power });
+  else startLevel(world.level, { hasBriefing: false });
 });
 const openHelp = setUpDialog(helpDialog, helpButton);
 helpDialog.addEventListener('close', () => {

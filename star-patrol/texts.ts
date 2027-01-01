@@ -1,5 +1,5 @@
 import type { Language } from '../shared/language.ts';
-import type { Theme } from './levels.ts';
+import type { BossKind, Theme } from './levels.ts';
 
 const en = {
   labels: {
@@ -16,6 +16,7 @@ const en = {
     power: 'Firepower',
     shield: 'Shield',
     missiles: 'Missiles',
+    commander: 'Commander Vega',
     levels: 'All levels',
     settings: 'Settings',
     difficulty: 'Difficulty',
@@ -29,6 +30,28 @@ const en = {
     loading: 'Loading…',
   },
   themes: { earth: 'Earth', ocean: 'Ocean', desert: 'Desert', arctic: 'Arctic', volcano: 'Volcano', orbit: 'Orbit', asteroids: 'Asteroid belt', moon: 'Ice moon', jungle: 'Alien jungle', mothership: 'Mothership' } as Record<Theme, string>,
+  mission: (level: number, place: string) => `Mission ${level}: ${place}`,
+  start: 'Start mission',
+  back: 'Go back',
+  target: (boss: string) => `Target: ${boss}`,
+  bosses: {
+    bomber: 'Heavy bomber', kraken: 'Kraken', worm: 'Sand worm', fortress: 'Ice fortress', dragon: 'Fire dragon',
+    station: 'Battle station', giant: 'Mining giant', spider: 'Crystal spider', queen: 'Hive queen', core: 'The core',
+  } as Record<BossKind, string>,
+  /** What the commander says before each level. */
+  briefings: {
+    earth: 'An alien alliance has invaded Earth, and most of our fleet is gone. Their bomber is on its way to the city. You are all we have left. Bring it down!',
+    ocean: 'Good work, the city is safe. But the aliens control the sea, and our supply ships can’t get through. Something huge is hunting them from below. Find it and clear the way.',
+    desert: 'Our supplies are moving again. In the desert the aliens dig for metal to build more ships, and a giant sand worm does the digging. Watch the ground below you!',
+    arctic: 'Without metal they can’t replace their losses. Now we know where their orders come from: a fortress in the polar ice. Break through its wall of ice and silence it.',
+    volcano: 'Their troops on Earth no longer get any orders. One base is left, in a volcano that powers their weapons. A fire dragon guards it. Defeat it, and Earth is free!',
+    orbit: 'Earth is free, but not safe yet. Their battle station can hit every city from orbit. From now on, we attack! Destroy its generators first, because they power its shield.',
+    asteroids: 'We broke through! The mothership gets its metal from mines in the asteroid belt. Stop the mining giant, and stay clear of the rocks. They hit everyone.',
+    moon: 'The mines are silent. The mothership’s weapons run on crystals from this moon, and a crystal spider guards them. Be careful: the geysers can erupt right below you.',
+    jungle: 'Their weapons are running out of power. On this planet the hive queen breeds the swarms that attacked Earth. Defeat her, and the mothership is on its own.',
+    mothership: 'This is it, pilot. No metal, no crystals, no swarms: the mothership is alone. Stay away from its big cannon, break the plates around the core, and end this war!',
+  } as Record<Theme, string>,
+  ending: 'You did it, pilot! The mothership is destroyed, and what is left of the alliance is fleeing. Earth is free, thanks to you. Come home, everyone is waiting for you.',
   resume: 'Continue',
   again: 'Try again',
   next: 'Next level',
@@ -62,6 +85,7 @@ export const TEXTS: Record<Language, typeof en> = {
       power: 'Vuurkracht',
       shield: 'Schild',
       missiles: 'Raketten',
+      commander: 'Commandant Vega',
       levels: 'Alle levels',
       settings: 'Instellingen',
       difficulty: 'Moeilijkheid',
@@ -75,6 +99,27 @@ export const TEXTS: Record<Language, typeof en> = {
       loading: 'Laden…',
     },
     themes: { earth: 'Aarde', ocean: 'Oceaan', desert: 'Woestijn', arctic: 'Poolgebied', volcano: 'Vulkaan', orbit: 'Ruimte', asteroids: 'Asteroïden', moon: 'IJsmaan', jungle: 'Jungle', mothership: 'Moederschip' },
+    mission: (level, place) => `Missie ${level}: ${place}`,
+    start: 'Start missie',
+    back: 'Ga terug',
+    target: (boss) => `Doelwit: ${boss}`,
+    bosses: {
+      bomber: 'Zware bommenwerper', kraken: 'Kraken', worm: 'Zandworm', fortress: 'IJsfort', dragon: 'Vuurdraak',
+      station: 'Gevechtsstation', giant: 'Mijnreus', spider: 'Kristalspin', queen: 'Zwermkoningin', core: 'De kern',
+    },
+    briefings: {
+      earth: 'Een buitenaardse alliantie is de aarde binnengevallen en het grootste deel van onze vloot is weg. Hun bommenwerper is op weg naar de stad. Jij bent alles wat we nog hebben. Haal hem neer!',
+      ocean: 'Goed werk, de stad is veilig. Maar de aliens beheersen de zee, en onze bevoorradingsschepen komen er niet door. Iets enorms jaagt op ze vanuit de diepte. Vind het en maak de weg vrij.',
+      desert: 'Onze voorraden komen weer binnen. In de woestijn graven de aliens naar metaal voor nieuwe schepen, en een reusachtige zandworm doet het graafwerk. Let op de grond onder je!',
+      arctic: 'Zonder metaal kunnen ze hun verliezen niet aanvullen. We weten nu waar hun bevelen vandaan komen: een fort in het poolijs. Breek door de muur van ijs en leg het stil.',
+      volcano: 'Hun troepen op aarde krijgen geen bevelen meer. Er is nog één basis over, in een vulkaan die hun wapens van energie voorziet. Een vuurdraak bewaakt hem. Versla hem, en de aarde is vrij!',
+      orbit: 'De aarde is vrij, maar nog niet veilig. Hun gevechtsstation kan vanuit de ruimte elke stad raken. Vanaf nu vallen wij aan! Vernietig eerst de generatoren, want die voeden het schild.',
+      asteroids: 'We zijn erdoor! Het moederschip haalt zijn metaal uit mijnen tussen de asteroïden. Stop de mijnreus, en blijf uit de buurt van de rotsen. Die raken iedereen.',
+      moon: 'De mijnen liggen stil. De wapens van het moederschip werken op kristallen van deze maan, en een kristalspin bewaakt ze. Pas op: de geisers kunnen recht onder je uitbarsten.',
+      jungle: 'Hun wapens raken zonder energie. Op deze planeet kweekt de zwermkoningin de zwermen die de aarde aanvielen. Versla haar, en het moederschip staat er alleen voor.',
+      mothership: 'Dit is het moment, piloot. Geen metaal, geen kristallen, geen zwermen: het moederschip is alleen. Blijf weg bij het grote kanon, breek de platen rond de kern en maak een einde aan deze oorlog!',
+    },
+    ending: 'Het is je gelukt, piloot! Het moederschip is vernietigd en wat er over is van de alliantie slaat op de vlucht. De aarde is vrij, dankzij jou. Kom naar huis, iedereen wacht op je.',
     resume: 'Verder',
     again: 'Opnieuw proberen',
     next: 'Volgend level',
