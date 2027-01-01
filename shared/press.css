@@ -1,0 +1,19 @@
+/* How buttons and links react to a press; press.ts marks them as pressed. */
+
+button,
+a { transition: background-color 0.15s, scale 0.18s ease-out; }
+
+/* Only with a mouse: on a touch screen the hover color would stick after a tap. */
+@media (hover: hover) {
+  .round:hover { background: rgb(170 125 255 / 0.24); }
+  .done:hover { background: #d9cff0; }
+}
+
+.round.pressed { background: var(--tile-active); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Shrinks almost at once, so even a quick tap shows it, and eases back slower. */
+  .pressed { scale: 0.97; transition-duration: 0.05s; }
+  /* A small button has to shrink more to show it. */
+  .round.pressed { scale: 0.9; }
+}

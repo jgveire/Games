@@ -23,7 +23,11 @@ header {
   text-decoration: none;
 }
 
-.game:active { background: var(--tile-active); }
+@media (hover: hover) {
+  .game:hover { background: rgb(170 125 255 / 0.24); }
+}
+
+.game.pressed { background: var(--tile-active); }
 
 .game svg {
   width: 100%;
