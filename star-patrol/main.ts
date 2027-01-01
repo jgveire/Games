@@ -10,7 +10,7 @@ import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, save
 import { createPreview } from './scenery.ts';
 import { createPickup, createShip } from './sprites.ts';
 import { TEXTS } from './texts.ts';
-import { MAX_POWER, WIDTH, World } from './world.ts';
+import { MAX_POWER, MISSILE_SECONDS, WIDTH, World } from './world.ts';
 import type { Difficulty, GameEvent } from './world.ts';
 
 /** The ship moves a bit more than the finger, so the thumb can reach every corner. */
@@ -34,6 +34,8 @@ const BOOMS = {
 const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   // Soft, because it is heard all the time.
   shot: notes([880], 0, 0.05, 0.12),
+  missile: [boom(1700, 0.3, 0.5)],
+  missileHit: [boom(800, 0.3, 1.1)],
   pickup: notes([523, 659, 784], 0.07, 0.15),
   shieldLost: notes([600, 300], 0.08, 0.2),
   hurt: [boom(700, 0.6, 2.5), ...notes([300, 200, 120], 0.1, 0.3)],
@@ -81,6 +83,7 @@ let dragX = 0;
 let dragY = 0;
 let shown = '';
 let shownLives = -1;
+let shownMissiles = 0;
 let messageTimer = 0;
 
 
@@ -231,6 +234,7 @@ async function load(): Promise<void> {
   const loading = find('#loading');
   const progress = find('#progress');
   find('#loading-ship').append(createShip(MAX_POWER, 4).image);
+  find('#missiles').prepend(createPickup('missiles', 3).image);
   const steps = [
     ...LEVELS.map((_, level) => () => createLevel(level)),
     showPickups,
@@ -297,7 +301,19 @@ function showLives(): void {
   lives.replaceChildren(...Array.from({ length: world.lives }, () => createShip(1, 1.5).white));
 }
 
+/** How long the missiles last, as a bar that gets shorter. */
+function showMissiles(): void {
+  const left = Math.ceil(world.missileTime * 20) / 20;
+  if (left === shownMissiles) return;
+  shownMissiles = left;
+  const missiles = find('#missiles');
+  missiles.hidden = !left;
+  missiles.classList.toggle('ending', left <= 2);
+  (missiles.querySelector('i') as HTMLElement).style.transform = `scaleX(${left / MISSILE_SECONDS})`;
+}
+
 function showStatus(): void {
+  showMissiles();
   // The page only changes when something did, not in every frame.
   const { boss } = world;
   const now = [world.score, world.lives, world.power, boss?.health, state].join();

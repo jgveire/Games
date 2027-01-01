@@ -796,9 +796,11 @@ function drawHauler(context: Context): void {
   vents(context, 5.4, 4, 4, 11, '#ffb52b');
 }
 
-/** A mine cart with a gun on top of the ore. */
+/** A mine cart on a monorail, with a gun on top of the ore. */
 function drawCart(context: Context): void {
-  for (const y of [-14, 13]) pair(context, [[10, y - 5], [15, y - 5], [17, y], [15, y + 5], [10, y + 5]], DARK, 1.2, 1);
+  // The shoes that hold the beam, in front and behind, and a skirt on each side.
+  for (const y of [-20, 20]) plate(context, [[0, y - 3], [7, y - 3], [9, y], [7, y + 3], [0, y + 3]], DARK, 1.2, 1);
+  pair(context, [[11, -13], [15, -10], [16, 0], [15, 11], [11, 14]], DARK, 1.2, 1);
   plate(context, [[0, -21], [10, -20], [13, -15], [13, 16], [10, 20], [0, 21]], ORANGE, 2);
   plate(context, [[0, -16], [8.6, -15], [9.6, 14], [0, 16]], '#3b2f3a', 1.6);
   for (const [x, y, size] of [[-5, -11, 3.4], [4, -12, 3.8], [6, 10, 3.6], [-4, 12, 3.4], [-7, 2, 2.6], [7, 0, 2.8]] as const) {
@@ -1536,25 +1538,36 @@ const drawGenerator = (isBroken: boolean) => (context: Context): void => {
   for (const x of [-2.6, 2.4]) context.fillRect(x, -7, 2, 14);
 };
 
+/** Nose up. */
+function drawMissile(context: Context): void {
+  pair(context, [[2, 3], [6, 8], [6, 11], [2, 9]], '#d8303a', 1, 0.9);
+  plate(context, [[0, -11], [2.4, -7], [3, -2], [3, 8], [2, 10], [0, 10]], WHITE, 1.2, 1);
+  paint(context, [[0, -10.4], [2, -7], [2.4, -4.6], [0, -4.6]], '#2b57d6');
+  paint(context, [[0, 3], [2.5, 3], [2.5, 5], [0, 5]], '#2b57d6');
+}
+
 // ---- Pick-ups ----
 
-const PICKUPS: Record<PickupKind, { color: string; sign: string }> = {
+const PICKUPS: Record<PickupKind, { color: string; sign: string; isFilled?: boolean }> = {
   power: { color: '#f58a1f', sign: 'M-5 1 0-5 5 1M-5 6 0 0 5 6' },
+  missiles: { color: '#16a35c', sign: 'M0-10.4C1.1-8.8 1.5-7.6 1.5-6.2V2.3L4.8 5.3V7.4H1.5L1.9 8.8H-1.9L-1.5 7.4H-4.8V5.3L-1.5 2.3V-6.2C-1.5-7.6-1.1-8.8 0-10.4z', isFilled: true },
   shield: { color: '#2f7df0', sign: 'M0-7 6-4V0C6 4 3 6 0 8-3 6-6 4-6 0V-4z' },
 };
 
 const drawPickup = (kind: PickupKind) => (context: Context): void => {
-  const { color, sign } = PICKUPS[kind];
+  const { color, sign, isFilled } = PICKUPS[kind];
   const hexagon = (size: number): Path2D => shape([[0, -size], [size * 0.87, -size / 2], [size * 0.87, size / 2], [0, size], [-size * 0.87, size / 2], [-size * 0.87, -size / 2]]);
   shine(context, hexagon(16), color, 2);
   armor(context, hexagon(16.5), WHITE, 2, 1.3);
   armor(context, hexagon(12.5), color, 2, 1.1);
   context.lineCap = 'round';
   context.lineJoin = 'round';
-  for (const [width, ink] of [[4.4, INK], [2.3, 'white']] as const) {
+  for (const [width, ink] of [[isFilled ? 1.7 : 4.4, INK], [isFilled ? 0.4 : 2.3, 'white']] as const) {
     context.strokeStyle = ink;
+    context.fillStyle = ink;
     context.lineWidth = width;
     context.stroke(new Path2D(sign));
+    if (isFilled) context.fill(new Path2D(sign));
   }
 };
 
@@ -1728,7 +1741,9 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
     pickups: {
       power: createPickup('power', scale),
       shield: createPickup('shield', scale),
+      missiles: createPickup('missiles', scale),
     },
+    missile: create(16, 26, scale, drawMissile),
     bullet: bullet(scale),
     // Darker above ice and clouds, where light blue would not stand out.
     shot: glow(20, scale, theme === 'arctic' || theme === 'moon' ? '0 60 235' : theme === 'orbit' ? '0 105 255' : '20 150 255', 0.45),

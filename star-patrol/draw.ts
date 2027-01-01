@@ -136,7 +136,10 @@ export class Picture {
         this.add('snow', event.x, event.y, 7, 130, 0.6, 26);
         this.ring(event.x, event.y, 34, 0.3);
       } else if (event.type === 'boom') this.blast(event.x, event.y, BLASTS[event.kind]);
-      else if (event.type === 'pickup') this.ring(event.x, event.y, 45, 0.35);
+      else if (event.type === 'missileHit') {
+        this.blast(event.x, event.y, 0.8);
+        this.ring(event.x, event.y, 48, 0.25);
+      } else if (event.type === 'pickup') this.ring(event.x, event.y, 45, 0.35);
       else if (event.type === 'shieldLost') this.ring(event.x, event.y, 70, 0.4);
       else if (event.type === 'hurt') {
         this.blast(event.x, event.y, 2);
@@ -251,6 +254,7 @@ export class Picture {
       context.drawImage(sprite.image, pickup.x - (sprite.width * size) / 2, pickup.y - (sprite.height * size) / 2, sprite.width * size, sprite.height * size);
     }
     for (const shot of world.shots) context.drawImage(sprites.shot, shot.x - 5, shot.y - 16, 10, 32);
+    this.drawMissiles(world, seconds, sprites);
     if (world.state !== 'lost') this.drawShip(world, sprites);
     context.globalCompositeOperation = 'lighter';
     this.drawParticles('fire');
@@ -1056,6 +1060,22 @@ export class Picture {
     for (const [size, color] of [[1.5, 'rgb(214 80 255 / 0.3)'], [1, '#6a12a8'], [0.84, '#d050ff'], [0.42, '#ffeaff']] as const) {
       context.fillStyle = color;
       context.fillRect(x - (wide * size) / 2, 0, wide * size, height);
+    }
+  }
+
+  private drawMissiles({ missiles }: World, seconds: number, { missile: sprite, exhaust }: Sprites): void {
+    const { context } = this;
+    for (const { x, y, angle } of missiles) {
+      const [backX, backY] = [x - Math.sin(angle) * 14, y + Math.cos(angle) * 14];
+      if (Math.random() < seconds * 24) this.add('smoke', backX, backY, 1, 12, 0.5, 13);
+      context.save();
+      context.translate(x, y);
+      context.rotate(angle);
+      context.globalCompositeOperation = 'lighter';
+      const length = 20 + Math.random() * 8;
+      context.drawImage(exhaust, -5, 6, 10, length);
+      context.restore();
+      this.image(sprite.image, sprite, x, y, angle);
     }
   }
 

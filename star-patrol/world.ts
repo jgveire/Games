@@ -25,6 +25,8 @@ export interface Enemy extends Place {
   flash: number;
 }
 export interface Shot extends Place { vx: number; vy: number }
+/** Flies towards an enemy by itself; angle 0 is up. */
+export interface Missile extends Place { angle: number; speed: number; time: number }
 export interface Bullet extends Shot {
   radius: number;
   /** Something else than a shot. */
@@ -72,8 +74,8 @@ export interface Controls {
 
 /** What happened, for the sounds and effects. */
 export type GameEvent =
-  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' }
-  | { type: 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
+  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' }
+  | { type: 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
 
@@ -151,6 +153,16 @@ const GUNS: readonly (readonly [offset: number, turn: number][])[] = [
 ];
 const SHOT_INTERVAL = 0.15;
 const SHOT_SPEED = 620;
+/** How long you have missiles after picking them up. */
+export const MISSILE_SECONDS = 10;
+const MISSILE = {
+  interval: 0.5, damage: 5,
+  /** For every other enemy this close to the hit. */
+  blast: 2, reach: 48,
+  start: 160, acceleration: 800, speed: 560,
+  /** How fast it turns, and how long it keeps looking for an enemy. */
+  turn: 4.5, steers: 1.8,
+};
 const BULLET_SPEED = 180;
 const KEY_SPEED = 270;
 const SAFE_SECONDS = 2.5;
@@ -210,6 +222,9 @@ export function beamAngle({ angles, time }: Beam): number {
   const index = Math.min(Math.floor(part), angles.length - 2);
   return angles[index]! + (angles[index + 1]! - angles[index]!) * (part - index);
 }
+/** Whether a shot hits an oval. */
+const isInside = ({ x, y }: Place, other: Place, { width, height }: { width: number; height: number }): boolean =>
+  ((x - other.x) / (width + 3)) ** 2 + ((y - other.y) / (height + 6)) ** 2 < 1;
 /** Below this it can't hit anything, or be hit. */
 const OUT_OF_REACH = 0.6;
 
@@ -222,6 +237,9 @@ export class World {
   ship = { x: WIDTH / 2, y: 660, tilt: 0 };
   enemies: Enemy[] = [];
   shots: Shot[] = [];
+  missiles: Missile[] = [];
+  /** Seconds left of having missiles. */
+  missileTime = 0;
   bullets: Bullet[] = [];
   pickups: Pickup[] = [];
   strikes: Strike[] = [];
@@ -245,6 +263,7 @@ export class World {
   private planned: { at: number; fire: () => void }[] = [];
   private events: GameEvent[] = [];
   private reload = 0;
+  private missileReload = 0;
   private stateTime = 0;
 
   constructor({ level, difficulty, power = startPower(level), random = Math.random }: Start) {
@@ -285,6 +304,7 @@ export class World {
     this.moveShip(dt, controls);
     this.reload = Math.max(0, this.reload - dt);
     if (controls.fire && !this.reload && this.state !== 'won') this.fire();
+    this.launchMissiles(dt, controls.fire);
 
     while (this.arrivals[0] && this.arrivals[0].at <= this.time) this.arrive(this.arrivals.shift()!.enemy);
     for (const enemy of this.enemies) this.moveEnemy(enemy, dt);
@@ -299,6 +319,7 @@ export class World {
     }
     this.bullets = this.bullets.filter(({ x, y }) => x > -20 && x < WIDTH + 20 && y > -40 && y < this.height + 20);
     this.shots = this.shots.filter((shot) => shot.y > -20 && !this.hitSomething(shot));
+    this.missiles = this.missiles.filter((missile) => this.moveMissile(missile, dt));
     this.checkShip();
   }
 
@@ -337,6 +358,52 @@ export class World {
     this.events.push({ type: 'shot' });
   }
 
+  private launchMissiles(dt: number, isFiring: boolean): void {
+    this.missileReload = Math.max(0, this.missileReload - dt);
+    // The time stands still while the boss comes in, because nothing can hit it yet.
+    if (!this.missileTime || this.state === 'warning' || this.state === 'won') return;
+    this.missileTime = Math.max(0, this.missileTime - dt);
+    if (!isFiring || this.missileReload) return;
+    this.missileReload = MISSILE.interval;
+    for (const side of [-1, 1]) this.missiles.push({ x: this.ship.x + side * 20, y: this.ship.y, angle: side * 0.35, speed: MISSILE.start, time: 0 });
+    this.events.push({ type: 'missile' });
+  }
+
+  /** Returns whether it still flies. */
+  private moveMissile(missile: Missile, dt: number): boolean {
+    missile.time += dt;
+    missile.speed = Math.min(MISSILE.speed, missile.speed + MISSILE.acceleration * dt);
+    const target = missile.time < MISSILE.steers && this.missileTarget(missile);
+    if (target) {
+      const turn = Math.atan2(target.x - missile.x, missile.y - target.y) - missile.angle;
+      const shortest = Math.atan2(Math.sin(turn), Math.cos(turn));
+      missile.angle += Math.max(-MISSILE.turn * dt, Math.min(MISSILE.turn * dt, shortest));
+    }
+    missile.x += Math.sin(missile.angle) * missile.speed * dt;
+    missile.y -= Math.cos(missile.angle) * missile.speed * dt;
+    const { x, y } = missile;
+    if (x < -30 || x > WIDTH + 30 || y < -30 || y > this.height + 30) return false;
+    const struck = this.enemyAt(missile);
+    if (!this.hitSomething(missile, MISSILE.damage)) return true;
+    for (const enemy of [...this.enemies]) {
+      if (enemy !== struck && Math.hypot(enemy.x - x, enemy.y - y) < MISSILE.reach + ENEMIES[enemy.kind].width / 2) this.damage(enemy, MISSILE.blast);
+    }
+    this.events.push({ type: 'missileHit', x, y });
+    return false;
+  }
+
+  /** The nearest thing on the screen that it can hurt, and that it doesn't have to turn back for. */
+  private missileTarget({ x, y }: Missile): Place | undefined {
+    const { boss } = this;
+    const targets: Place[] = this.enemies.filter((enemy) => enemy.y > 0 && enemy.x > 0 && enemy.x < WIDTH);
+    if (boss && this.state === 'boss') {
+      if (hasBubble(boss)) targets.push(...guardsAround(boss).filter(({ health }) => health > 0));
+      else if (bossUp(boss) > OUT_OF_REACH) targets.push(boss);
+    }
+    const distance = (place: Place): number => Math.hypot(place.x - x, place.y - y);
+    return targets.filter((place) => place.y < y + 40).sort((a, b) => distance(a) - distance(b))[0];
+  }
+
   private checkShip(): void {
     if (this.safe || this.state === 'won') return;
     const { x, y } = this.ship;
@@ -360,6 +427,7 @@ export class World {
     }
     this.lives--;
     this.power = Math.max(1, this.power - 1);
+    this.missileTime = 0;
     this.safe = SAFE_SECONDS;
     this.events.push({ type: 'hurt', x, y });
     if (!this.lives) {
@@ -518,24 +586,26 @@ export class World {
     if (enemy.drop) this.pickups.push({ x: Math.max(25, Math.min(WIDTH - 25, enemy.x)), y: enemy.y, kind: enemy.drop, time: 0 });
   }
 
-  private hitSomething(shot: Shot): boolean {
-    const inside = (other: Place, { width, height }: { width: number; height: number }): boolean =>
-      ((shot.x - other.x) / (width + 3)) ** 2 + ((shot.y - other.y) / (height + 6)) ** 2 < 1;
-    const enemy = this.enemies.find((other) => inside(other, ENEMIES[other.kind]));
+  private enemyAt(place: Place): Enemy | undefined {
+    return this.enemies.find((enemy) => isInside(place, enemy, ENEMIES[enemy.kind]));
+  }
+
+  private hitSomething(shot: Place, amount = 1): boolean {
+    const enemy = this.enemyAt(shot);
     const { boss } = this;
-    if (enemy) this.damage(enemy, 1);
-    else if (boss && this.state === 'boss' && this.hitGuard(boss, shot)) return true;
+    if (enemy) this.damage(enemy, amount);
+    else if (boss && this.state === 'boss' && this.hitGuard(boss, shot, amount)) return true;
     else if (boss && this.state === 'boss' && hasBubble(boss) && Math.hypot(shot.x - boss.x, shot.y - boss.y) < BUBBLE_SIZE) boss.bubbleHit = 0.12;
-    else if (boss && this.state === 'boss' && bossUp(boss) > OUT_OF_REACH && inside(boss, BOSSES[boss.kind])) this.damageBoss(boss, 1);
+    else if (boss && this.state === 'boss' && bossUp(boss) > OUT_OF_REACH && isInside(shot, boss, BOSSES[boss.kind])) this.damageBoss(boss, amount);
     else return false;
     this.events.push({ type: 'spark', x: shot.x, y: shot.y });
     return true;
   }
 
-  private hitGuard(boss: Boss, { x, y }: Shot): boolean {
+  private hitGuard(boss: Boss, { x, y }: Place, amount: number): boolean {
     const index = guardsAround(boss).findIndex((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < GUARDS[boss.kind]!.size);
     if (index < 0) return false;
-    const left = --boss.guards![index]!;
+    const left = (boss.guards![index] = boss.guards![index]! - amount);
     this.events.push(left > 0 ? { type: 'spark', x, y } : boss.kind === 'fortress' ? { type: 'crack', x, y } : { type: 'boom', x, y, kind: 'medium' });
     return true;
   }
@@ -562,9 +632,10 @@ export class World {
   private collect(pickup: Pickup): void {
     this.pickups = this.pickups.filter((other) => other !== pickup);
     const { kind, x, y } = pickup;
-    const isFull = kind === 'power' ? this.power === MAX_POWER : this.hasShield;
+    const isFull = kind === 'power' ? this.power === MAX_POWER : kind === 'shield' && this.hasShield;
     if (isFull) this.score += 500;
     else if (kind === 'power') this.power++;
+    else if (kind === 'missiles') this.missileTime = MISSILE_SECONDS;
     else this.hasShield = true;
     this.events.push({ type: 'pickup', x, y, kind });
   }
@@ -597,8 +668,8 @@ export class World {
       this.enter('warning');
       this.events.push({ type: 'warning' });
     } else if (this.state === 'warning' && this.stateTime > WARNING_SECONDS && !this.boss) {
-      // Stronger for a stronger ship, so the fight takes about as long.
-      const health = Math.round(this.plan.bossHealth * this.settings.health * (0.55 + 0.15 * this.power));
+      // Stronger for a stronger ship, so the fight takes about as long. Missiles do about twice as much as they add here, so they still help.
+      const health = Math.round(this.plan.bossHealth * this.settings.health * (0.55 + 0.15 * this.power) + this.missileTime * 10);
       this.boss = {
         kind: this.plan.boss, x: WIDTH / 2, y: -140, time: 0, health, maxHealth: health,
         angry: false, nextAttack: 0.6, attack: 0, flash: 0,

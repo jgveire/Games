@@ -1396,20 +1396,33 @@ export function drawFarRock(context: Context, x: number, y: number, size: number
   area(context, rockEdge(x - size * 0.34, y - size * 0.34, size * 0.38, turn), '#6a5788');
 }
 
-/** A track on sleepers, for the mine carts. */
-function track(context: Context): void {
+/** One beam that the mine carts hang on to, held up by pylons. */
+function monorail(context: Context): void {
   const points: [number, number][] = [];
   for (let y = -30; y <= 1230; y += 6) points.push([cartX(y), y]);
-  for (const [width, color] of [[9, SPACE.ink], [6, SPACE.dark]] as const) line(context, points, width, color);
-  for (let y = -25; y < 1230; y += 10) {
-    const angle = Math.atan2(cartX(y + 4) - cartX(y - 4), -8);
-    part(context, cartX(y), y, 27, 3.6, '#a87850', -angle + Math.PI);
+  const across = (y: number): number => -Math.atan2(cartX(y + 4) - cartX(y - 4), 8);
+  // The pylons stick out on both sides, each with a lamp at the ends.
+  for (let y = 0; y <= 1200; y += 100) {
+    at(context, cartX(y), y, across(y), () => {
+      part(context, 0, 0, 36, 9, SPACE.steel);
+      for (const side of [-1, 1]) {
+        part(context, side * 16, 0, 7, 13, '#e5822e');
+        disc(context, side * 16, 0, 1.8, '#ffe79a');
+      }
+    });
   }
-  for (const side of [-8, 8]) for (const [width, color] of [[4, SPACE.ink], [2.2, SPACE.light]] as const) line(context, points.map(([x, y]) => [x + side, y] as const), width, color);
-  for (let y = 30; y < 1200; y += 60) for (const side of [-1, 1]) disc(context, cartX(y) + side * 14, y, 1.7, y % 120 ? '#ffb75a' : SPACE.glow);
+  line(context, points, 17, SPACE.ink);
+  line(context, points, 14, SPACE.dark);
+  line(context, points, 10, SPACE.steel);
+  line(context, points.map(([x, y]) => [x - 2.6, y] as const), 2.4, SPACE.light);
+  // The seams between the pieces of the beam.
+  for (let y = 50; y < 1200; y += 50) at(context, cartX(y), y, across(y), () => { context.fillStyle = SPACE.ink; context.fillRect(-7, -0.7, 14, 1.4); });
+  // The strip that powers the carts.
+  line(context, points, 3.6, SPACE.ink);
+  line(context, points, 2, '#57c7d8');
 }
 
-/** From the track to an asteroid. */
+/** From the monorail to an asteroid. */
 function siding(context: Context, y: number, to: number): void {
   const from = cartX(y);
   part(context, (from + to) / 2, y, Math.abs(from - to), 9, SPACE.steel);
@@ -1516,12 +1529,13 @@ function drillTower(context: Context): void {
 
 export function drawAsteroidLandmarks(context: Context): void {
   for (const [x, y, size, turn] of [[24, 74, 15, 1], [48, 118, 8, 2], [372, 232, 13, 3], [352, 268, 7, 4], [364, 408, 21, 5], [330, 440, 8, 1], [24, 470, 19, 2], [60, 508, 9, 3], [36, 655, 15, 4], [64, 700, 8, 6], [370, 760, 18, 1], [344, 806, 9, 2], [376, 926, 13, 4], [22, 1062, 14, 5], [54, 1120, 11, 0], [374, 1164, 7, 3]] as const) asteroid(context, x, y, size, turn, HAZY_ROCK);
-  track(context);
   port(context);
   mine(context);
   refinery(context);
   oreCrystals(context);
   drillTower(context);
+  // Over the ends of the bridges.
+  monorail(context);
 }
 
 // ---- Ice moon ----

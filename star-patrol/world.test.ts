@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
+import { BEAM_WARNING, DIVE, IMPACT_WARNING, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -109,6 +109,76 @@ test('a shot enemy leaves its pick-up, and flying over it collects it', () => {
   assert.ok(events.some((event) => event.type === 'boom'));
   assert.equal(world.power, 2);
   assert.ok(world.score >= 120);
+});
+
+test('missiles can be found three times in every level after the second, the last time just before the boss', () => {
+  LEVELS.forEach(({ waves }, level) => {
+    const at = waves.flatMap(({ drop }, i) => (drop === 'missiles' ? [i] : []));
+    assert.equal(at.length, level < 2 ? 0 : 3, `level ${level + 1}`);
+    if (level >= 2) assert.equal(waves[at[2]!]!.at, Math.max(...waves.map((wave) => wave.at)), `level ${level + 1}`);
+  });
+});
+
+test('missiles come on top of the shots for ten seconds', () => {
+  const world = newWorld({ power: 2 });
+  world.pickups = [{ x: world.ship.x, y: world.ship.y, kind: 'missiles', time: 0 }];
+  world.step(0.01, idle);
+  assert.equal(world.missileTime, MISSILE_SECONDS);
+  const events = run(world, 1, firing);
+  assert.equal(events.filter(({ type }) => type === 'missile').length, 2);
+  assert.ok(events.some(({ type }) => type === 'shot'));
+  world.safe = 99;
+  run(world, 9.2, idle);
+  assert.equal(world.missileTime, 0);
+  world.missiles = [];
+  run(world, 1, firing);
+  assert.equal(world.missiles.length, 0);
+});
+
+test('a missile steers to an enemy, and also hurts the ones next to it', () => {
+  const world = newWorld();
+  const target = enemyAt(300, 300, { health: 50, kind: 'medium' });
+  const near = enemyAt(345, 290, { health: 50, kind: 'medium' });
+  const far = enemyAt(60, 100, { health: 50, kind: 'medium' });
+  world.missiles = [{ x: 200, y: 600, angle: 0, speed: 160, time: 0 }];
+  for (let i = 0; i < 90 && world.missiles.length; i++) {
+    // They stay where they are.
+    world.enemies = [target, near, far];
+    Object.assign(target, { x: 300, y: 300 });
+    Object.assign(near, { x: 345, y: 290 });
+    Object.assign(far, { x: 60, y: 100 });
+    world.step(1 / 60, idle);
+  }
+  assert.deepEqual([target.health, near.health, far.health], [45, 48, 50]);
+});
+
+test('losing a life also loses the missiles, but a shield keeps them', () => {
+  for (const hasShield of [true, false]) {
+    const world = newWorld();
+    Object.assign(world, { safe: 0, hasShield, missileTime: 5 });
+    world.bullets = [{ x: world.ship.x, y: world.ship.y, vx: 0, vy: 0, radius: 5 }];
+    world.step(0.01, idle);
+    assert.equal(world.missileTime > 0, hasShield);
+  }
+});
+
+test('the time of the missiles stands still while the boss comes in', () => {
+  const world = newWorld({ level: 2 });
+  world.time = 500;
+  for (let i = 0; i < 600 && world.state !== 'boss'; i++) {
+    if (world.state === 'flying') world.missileTime = 5;
+    world.step(0.05, firing);
+    world.enemies = [];
+    world.lives = 3;
+  }
+  assert.equal(world.state, 'boss');
+  assert.ok(world.missileTime > 4.8);
+  const { health } = world.boss!;
+  world.safe = 99;
+  world.shots = [];
+  world.missiles = [{ x: world.boss!.x, y: world.boss!.y, angle: 0, speed: 1, time: 0 }];
+  world.step(0.01, idle);
+  assert.equal(world.boss!.health, health - 5);
 });
 
 test('every level ends with its boss, and beating it wins the level', () => {
