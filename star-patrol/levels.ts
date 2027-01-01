@@ -246,7 +246,7 @@ const DESERT: Level = {
 const ARCTIC: Level = {
   theme: 'arctic',
   boss: 'fortress',
-  bossHealth: 300,
+  bossHealth: 370,
   waves: [
     { at: 2, kind: 'light', path: 'slide', count: 6, gap: 0.42 },
     { at: 6.5, kind: 'light', path: 'slide', count: 6, gap: 0.42, mirror: true, drop: 'power' },
@@ -410,7 +410,7 @@ const MOON: Level = {
 const JUNGLE: Level = {
   theme: 'jungle',
   boss: 'queen',
-  bossHealth: 310,
+  bossHealth: 400,
   waves: [
     { at: 2, kind: 'light', path: 'zigzag', count: 8, gap: 0.32 },
     { at: 5, kind: 'light', path: 'zigzag', count: 8, gap: 0.32, mirror: true, drop: 'power' },
