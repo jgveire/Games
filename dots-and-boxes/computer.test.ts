@@ -34,14 +34,12 @@ test('medium and hard take a box when that is all there is', () => {
   for (const level of ['medium', 'hard'] as const) assert.equal(chooseLine(GRID, onlyOpen(vertical(GRID, 0, 0)), level), vertical(GRID, 0, 0));
 });
 
-test('medium and hard never give a box away while there is a safe line', () => {
-  for (const level of ['medium', 'hard'] as const) {
-    const random = seeded(7);
-    let game = newGame(GRID, 'blue');
-    while (safeLines(GRID, game.lines).length) {
-      game = drawLine(game, chooseLine(GRID, game.lines, level, random));
-      for (let box = 0; box < GRID.boxLines.length; box++) assert.ok(sideCount(GRID, game.lines, box) < 3);
-    }
+test('hard never gives a box away while there is a safe line', () => {
+  const random = seeded(7);
+  let game = newGame(GRID, 'blue');
+  while (safeLines(GRID, game.lines).length) {
+    game = drawLine(game, chooseLine(GRID, game.lines, 'hard', random));
+    for (let box = 0; box < GRID.boxLines.length; box++) assert.ok(sideCount(GRID, game.lines, box) < 3);
   }
 });
 

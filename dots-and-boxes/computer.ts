@@ -10,8 +10,8 @@ import type { Grid, Lines } from './rules.ts';
 
 export type Level = 'easy' | 'medium' | 'hard';
 
-/** How often the easy level draws just any line. */
-const MISTAKE_CHANCE = 0.4;
+/** How often each level draws just any line. */
+const MISTAKE_CHANCE: Record<Level, number> = { easy: 0.4, medium: 0.05, hard: 0 };
 /** With more safe lines than this, looking ahead takes too long, and matters little. */
 const MAX_SAFE_LINES = 8;
 
@@ -164,7 +164,7 @@ function takeOrLeave(grid: Grid, lines: Lines): number {
 export function chooseLine(grid: Grid, lines: Lines, level: Level, random: () => number = Math.random): number {
   const pick = <T>(options: readonly T[]): T => options[Math.floor(random() * options.length)]!;
 
-  if (level === 'easy' && random() < MISTAKE_CHANCE) return pick(freeLines(lines));
+  if (random() < MISTAKE_CHANCE[level]) return pick(freeLines(lines));
 
   const taking = takingLines(grid, lines);
   if (taking.length) return level === 'hard' ? takeOrLeave(grid, lines) : pick(taking);
