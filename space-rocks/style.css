@@ -94,7 +94,7 @@ header > .round { pointer-events: auto; }
 h1 { font-size: 1.6rem; line-height: 1.2; }
 #new-best { color: var(--pink); font-weight: 600; }
 
-#results { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+#results { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; }
 #results dt { color: var(--text-soft); font-size: 0.875rem; }
 #results dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 

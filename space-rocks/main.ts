@@ -148,6 +148,8 @@ function showPanel(isBest = false): void {
   find('#results').hidden = state === 'ready' && !best;
   find('#final-score').textContent = String(world.score);
   find('#best').textContent = String(best);
+  // With a new best score both would be the same.
+  find('#best').parentElement!.hidden = isBest;
   find('#help').hidden = state === 'over';
   find('#quit').hidden = state !== 'over';
   playButton.textContent = { ready: texts.start, playing: '', paused: texts.resume, over: texts.again }[state];
@@ -174,11 +176,10 @@ function dropBomb(): void {
   if (state === 'playing') handle(world.useBomb());
 }
 
-// The ship points at the mouse, but away from a finger, because that would cover the target.
+// The ship points at the mouse or the finger.
 function aimFrom(event: PointerEvent): void {
-  const side = event.pointerType === 'mouse' ? 1 : -1;
-  const x = (event.clientX - canvas.clientWidth / 2) * side;
-  const y = (event.clientY - canvas.clientHeight / 2) * side;
+  const x = event.clientX - canvas.clientWidth / 2;
+  const y = event.clientY - canvas.clientHeight / 2;
   if (Math.hypot(x, y) > 8) aim = Math.atan2(y, x);
 }
 
