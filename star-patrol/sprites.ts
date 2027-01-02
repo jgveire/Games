@@ -1575,14 +1575,26 @@ function drawMissile(context: Context): void {
   paint(context, [[0, 3], [2.5, 3], [2.5, 5], [0, 5]], '#2b57d6');
 }
 
+/** A small copy of the ship. Nose up. */
+function drawDrone(context: Context): void {
+  const blue = '#2b57d6';
+  plate(context, [[0, 6], [2.6, 7], [2.8, 12], [0, 12.5]], DARK, 1, 1);
+  pair(context, [[2, -2], [6, 2], [11, 8], [11.5, 13], [7, 10.5], [2, 10]], WHITE, 1.3, 1);
+  pair(context, [[8.4, 5], [11, 8], [11.5, 13], [8.8, 11.4]], blue, 1, 0.9);
+  paint(context, [[5, 2], [6.6, 3.4], [6.6, 9.6], [5, 9.6]], RED);
+  plate(context, [[0, -15], [1.6, -10], [3.2, -4], [3.6, 3], [2.6, 9], [0, 10.5]], WHITE, 1.3, 1);
+  plate(context, [[0, -15], [1.6, -10], [2, -8], [0, -7]], RED, 0.8, 0.9);
+  canopy(context, [[0, -5.5], [1.7, -2.5], [1.7, 1.5], [0, 3]], '#35d6c8');
+}
+
 // ---- Pick-ups ----
 
 const PICKUPS: Record<PickupKind, { color: string; sign: string; isFilled?: boolean; size?: number }> = {
-  power: { color: '#f58a1f', sign: 'M-5 1 0-5 5 1M-5 6 0 0 5 6' },
-  missiles: { color: '#16a35c', sign: 'M0-10.4C1.1-8.8 1.5-7.6 1.5-6.2V2.3L4.8 5.3V7.4H1.5L1.9 8.8H-1.9L-1.5 7.4H-4.8V5.3L-1.5 2.3V-6.2C-1.5-7.6-1.1-8.8 0-10.4z', isFilled: true },
+  power: { color: '#f58a1f', sign: 'M-5-.8 0-6.8 5-.8M-5 4.2 0-1.8 5 4.2' },
+  missiles: { color: '#16a35c', size: 0.82, sign: 'M0-10.4C1.1-8.8 1.5-7.6 1.5-6.2V2.3L4.8 5.3V7.4H1.5L1.9 8.8H-1.9L-1.5 7.4H-4.8V5.3L-1.5 2.3V-6.2C-1.5-7.6-1.1-8.8 0-10.4z', isFilled: true },
   laser: { color: '#8a3fe0', size: 0.82, sign: 'M0-3.5V9M0-9.5V-8.5M-6.5-3.5H-5M5-3.5H6.5M-4.8-8.3-4-7.5M4.8-8.3 4-7.5M-4.8 1.3-4 .5M4.8 1.3 4 .5' },
   wave: { color: '#7fc41c', sign: 'M-2.7 6.7C-7 3 1.6 0-2.7-3.1-4.1-4.5-3.4-5.9-2.7-6.8M2.7 6.7C-1.6 3 7 0 2.7-3.1 1.3-4.5 2-5.9 2.7-6.8' },
-  pulse: { color: '#e8b400', size: 0.74, sign: 'M-7.9 1.3-10.7.2M-4.8-2.5-6.4-5M0-4V-7M4.8-2.5 6.4-5M7.9 1.3 10.7.2M0 4V4.1' },
+  drones: { color: '#e8b400', size: 0.82, sign: 'M-5.5-7.5-3.7-2-.8 3-1.5 5-4 4.5-5.5 7-7 4.5-9.5 5-10.2 3-7.3-2zM5.5-7.5 7.3-2 10.2 3 9.5 5 7 4.5 5.5 7 4 4.5 1.5 5 .8 3 3.7-2z', isFilled: true },
   shield: { color: '#2f7df0', sign: 'M0-7 6-4V0C6 4 3 6 0 8-3 6-6 4-6 0V-4z' },
 };
 
@@ -1780,9 +1792,10 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
       missiles: createPickup('missiles', scale),
       laser: createPickup('laser', scale),
       wave: createPickup('wave', scale),
-      pulse: createPickup('pulse', scale),
+      drones: createPickup('drones', scale),
     },
     missile: create(16, 26, scale, drawMissile),
+    drone: create(28, 34, scale, drawDrone),
     bullet: bullet(scale),
     // Darker above ice and clouds, where light blue would not stand out.
     shot: glow(20, scale, theme === 'arctic' || theme === 'moon' ? '0 60 235' : theme === 'orbit' ? '0 105 255' : '20 150 255', 0.45),

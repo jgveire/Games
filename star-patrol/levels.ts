@@ -1,7 +1,7 @@
 // What happens in each level. Positions along a path are parts of the screen: 0,0 is the top left and 1,1 the bottom right.
 
 export type Kind = 'light' | 'medium' | 'heavy' | 'ground' | 'rock';
-export type PickupKind = 'power' | 'shield' | 'missiles' | 'laser' | 'wave' | 'pulse';
+export type PickupKind = 'power' | 'shield' | 'missiles' | 'laser' | 'wave' | 'drones';
 export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano' | 'orbit' | 'asteroids' | 'moon' | 'jungle' | 'mothership';
 export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon' | 'station' | 'giant' | 'spider' | 'queen' | 'core';
 export type Point = readonly [x: number, y: number];
@@ -21,6 +21,7 @@ export interface Wave {
   /** From the other side. */
   mirror?: boolean;
   /** Left by the last one of the wave. */
+  /** Missiles, lasers and drones change places with each other each time. */
   drop?: PickupKind;
 }
 
@@ -275,7 +276,7 @@ const ARCTIC: Level = {
 const VOLCANO: Level = {
   theme: 'volcano',
   boss: 'dragon',
-  bossHealth: 330,
+  bossHealth: 410,
   waves: [
     { at: 2, kind: 'light', path: 'swoop', count: 6, gap: 0.4 },
     { at: 6, kind: 'light', path: 'swoop', count: 6, gap: 0.4, mirror: true, drop: 'power' },
@@ -296,7 +297,7 @@ const VOLCANO: Level = {
     { at: 58, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 60, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
     { at: 63, kind: 'light', path: 'cross', count: 6, gap: 0.34 },
-    { at: 65, kind: 'light', path: 'cross', count: 6, gap: 0.34, mirror: true },
+    { at: 65, kind: 'light', path: 'cross', count: 6, gap: 0.34, mirror: true, drop: 'drones' },
     { at: 70, kind: 'medium', path: 'hover', count: 1 },
     { at: 70.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'power' },
     { at: 73, kind: 'light', path: 'loop', count: 8, gap: 0.32 },
@@ -309,7 +310,7 @@ const VOLCANO: Level = {
 const ORBIT: Level = {
   theme: 'orbit',
   boss: 'station',
-  bossHealth: 250,
+  bossHealth: 310,
   waves: [
     { at: 2, kind: 'light', path: 'eight', count: 8, gap: 0.34 },
     { at: 7, kind: 'light', path: 'eight', count: 8, gap: 0.34, mirror: true, drop: 'power' },
@@ -330,7 +331,7 @@ const ORBIT: Level = {
     { at: 51, kind: 'medium', path: 'down', count: 2, spread: 220 },
     { at: 55, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 57, kind: 'light', path: 'hook', count: 7, gap: 0.3 },
-    { at: 60, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true },
+    { at: 60, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true, drop: 'drones' },
     { at: 64, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
     { at: 66, kind: 'medium', path: 'hover', count: 1 },
     { at: 66.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'power' },
@@ -345,7 +346,7 @@ const ORBIT: Level = {
 const ASTEROIDS: Level = {
   theme: 'asteroids',
   boss: 'giant',
-  bossHealth: 330,
+  bossHealth: 410,
   waves: [
     { at: 1.5, kind: 'rock', path: 'drift', count: 5, gap: 0.9, scatter: true },
     { at: 5, kind: 'light', path: 'cross', count: 6, gap: 0.34 },
@@ -363,7 +364,7 @@ const ASTEROIDS: Level = {
     { at: 43, kind: 'light', path: 'eight', count: 9, gap: 0.3, drop: 'laser' },
     { at: 48, kind: 'rock', path: 'drift', count: 9, gap: 0.6, scatter: true, drop: 'power' },
     { at: 53, kind: 'light', path: 'hook', count: 7, gap: 0.3 },
-    { at: 55.5, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true },
+    { at: 55.5, kind: 'light', path: 'hook', count: 7, gap: 0.3, mirror: true, drop: 'drones' },
     { at: 59, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 62, kind: 'rock', path: 'drift', count: 7, gap: 0.9, scatter: true },
     { at: 66, kind: 'ground', path: 'ground', count: 4, gap: 1.3 },
@@ -378,7 +379,7 @@ const ASTEROIDS: Level = {
 const MOON: Level = {
   theme: 'moon',
   boss: 'spider',
-  bossHealth: 330,
+  bossHealth: 410,
   waves: [
     { at: 2, kind: 'light', path: 'loop', count: 8, gap: 0.34 },
     { at: 6, kind: 'light', path: 'loop', count: 8, gap: 0.34, mirror: true, drop: 'power' },
@@ -399,7 +400,7 @@ const MOON: Level = {
     { at: 57, kind: 'medium', path: 'hover', count: 1 },
     { at: 57.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
     { at: 61, kind: 'ground', path: 'ground', count: 4, gap: 1.3 },
-    { at: 63, kind: 'light', path: 'eight', count: 10, gap: 0.28 },
+    { at: 63, kind: 'light', path: 'eight', count: 10, gap: 0.28, drop: 'drones' },
     { at: 69, kind: 'medium', path: 'snake', count: 5, gap: 0.8, mirror: true, drop: 'power' },
     { at: 73, kind: 'light', path: 'hook', count: 8, gap: 0.28 },
     { at: 76, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
@@ -410,7 +411,7 @@ const MOON: Level = {
 const JUNGLE: Level = {
   theme: 'jungle',
   boss: 'queen',
-  bossHealth: 330,
+  bossHealth: 410,
   waves: [
     { at: 2, kind: 'light', path: 'zigzag', count: 8, gap: 0.32 },
     { at: 5, kind: 'light', path: 'zigzag', count: 8, gap: 0.32, mirror: true, drop: 'power' },
@@ -428,7 +429,7 @@ const JUNGLE: Level = {
     { at: 46, kind: 'light', path: 'swoop', count: 9, gap: 0.28, drop: 'laser' },
     { at: 48, kind: 'light', path: 'swoop', count: 9, gap: 0.28, mirror: true },
     { at: 53, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
-    { at: 55, kind: 'light', path: 'loop', count: 9, gap: 0.3 },
+    { at: 55, kind: 'light', path: 'loop', count: 9, gap: 0.3, drop: 'drones' },
     { at: 60, kind: 'ground', path: 'ground', count: 5, gap: 1.2 },
     { at: 61, kind: 'medium', path: 'hover', count: 1 },
     { at: 61.5, kind: 'medium', path: 'hover', count: 1, mirror: true },
@@ -437,14 +438,14 @@ const JUNGLE: Level = {
     { at: 72, kind: 'light', path: 'cross', count: 8, gap: 0.28 },
     { at: 74, kind: 'light', path: 'cross', count: 8, gap: 0.28, mirror: true },
     { at: 77, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
-    { at: 81, kind: 'light', path: 'whirl', count: 10, gap: 0.28, drop: 'pulse' },
+    { at: 81, kind: 'light', path: 'whirl', count: 10, gap: 0.28, drop: 'missiles' },
   ],
 };
 
 const MOTHERSHIP: Level = {
   theme: 'mothership',
   boss: 'core',
-  bossHealth: 330,
+  bossHealth: 410,
   waves: [
     { at: 2, kind: 'light', path: 'swoop', count: 8, gap: 0.3 },
     { at: 4, kind: 'light', path: 'swoop', count: 8, gap: 0.3, mirror: true, drop: 'power' },
@@ -467,13 +468,13 @@ const MOTHERSHIP: Level = {
     { at: 55, kind: 'light', path: 'hook', count: 8, gap: 0.28, mirror: true },
     { at: 58, kind: 'ground', path: 'ground', count: 5, gap: 1.2 },
     { at: 60, kind: 'medium', path: 'snake', count: 5, gap: 0.8, mirror: true, drop: 'power' },
-    { at: 64, kind: 'light', path: 'zigzag', count: 10, gap: 0.27 },
+    { at: 64, kind: 'light', path: 'zigzag', count: 10, gap: 0.27, drop: 'drones' },
     { at: 68, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 71, kind: 'light', path: 'slide', count: 9, gap: 0.28 },
     { at: 74, kind: 'medium', path: 'down', count: 3, spread: 120 },
     { at: 77, kind: 'ground', path: 'ground', count: 4, gap: 1.2 },
     { at: 79, kind: 'light', path: 'swoop', count: 9, gap: 0.27, mirror: true, drop: 'power' },
-    { at: 81, kind: 'light', path: 'swoop', count: 9, gap: 0.27, drop: 'pulse' },
+    { at: 81, kind: 'light', path: 'swoop', count: 9, gap: 0.27, drop: 'missiles' },
   ],
 };
 

@@ -42,7 +42,6 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   // Long enough to become one sound while it is on.
   zap: [...notes([165], 0, 0.17, 0.5), boom(2600, 0.16, 0.16)],
   wave: [...notes([294], 0, 0.17, 0.3), ...notes([300], 0, 0.17, 0.3)],
-  pulse: [...notes([740, 494, 330], 0.035, 0.1, 0.4), boom(1800, 0.18, 0.3)],
   missileHit: [boom(800, 0.3, 1.1)],
   pickup: notes([523, 659, 784], 0.07, 0.15),
   shieldLost: notes([600, 300], 0.08, 0.2),
@@ -151,7 +150,7 @@ function handle(events: readonly GameEvent[]): void {
   showStatus();
 }
 
-function startLevel(level: number, { power, hasBriefing = true }: { power?: number; hasBriefing?: boolean } = {}): void {
+function startLevel(level: number, { power, hasDrones, hasBriefing = true }: { power?: number; hasDrones?: boolean; hasBriefing?: boolean } = {}): void {
   state = 'loading';
   const start = ++starts;
   panel.hidden = true;
@@ -163,7 +162,7 @@ function startLevel(level: number, { power, hasBriefing = true }: { power?: numb
     const scenery = await getScenery(theme);
     // The player went back while it was loading.
     if (state !== 'loading' || start !== starts) return;
-    world = new World({ level, difficulty, ...(power && { power }) });
+    world = new World({ level, difficulty, ...(power && { power }), ...(hasDrones && { hasDrones }) });
     world.resize(canvas.clientWidth, canvas.clientHeight);
     picture.prepare(theme, scenery);
     if (hasBriefing) {
@@ -297,7 +296,7 @@ async function load(): Promise<void> {
   const loading = find('#loading');
   const progress = find('#progress');
   find('#loading-ship').append(createShip(MAX_POWER, 4).image);
-  for (const kind of ['missiles', 'laser', 'wave', 'pulse'] as const) find(`#${kind}`).prepend(createPickup(kind, 3).image);
+  for (const kind of ['missiles', 'laser', 'wave'] as const) find(`#${kind}`).prepend(createPickup(kind, 3).image);
   const steps = [
     ...LEVELS.map((_, level) => () => createLevel(level)),
     showPickups,
@@ -369,7 +368,7 @@ function showLives(): void {
 
 /** How long the missiles or a laser last, as a bar that gets shorter. */
 function showWeapon(): void {
-  const times = { missiles: world.missileTime / MISSILE_SECONDS, laser: 0, wave: 0, pulse: 0 };
+  const times = { missiles: world.missileTime / MISSILE_SECONDS, laser: 0, wave: 0 };
   times[world.laserKind] = world.laserTime / LASER_SECONDS;
   const now = Object.values(times).map((part) => part.toFixed(3)).join();
   if (now === shownWeapon) return;
@@ -459,8 +458,8 @@ document.addEventListener('keyup', (event) => keys.delete(event.code));
 
 goButton.addEventListener('click', () => {
   if (state === 'paused' || state === 'briefing') goOn();
-  // Keeps the firepower when flying on.
-  else if (state === 'won') startLevel(world.level + 1, { power: world.power });
+  // Keeps the firepower and the drones when flying on.
+  else if (state === 'won') startLevel(world.level + 1, { power: world.power, hasDrones: world.drones.length > 0 });
   else startLevel(world.level, { hasBriefing: false });
 });
 const openHelp = setUpDialog(helpDialog, helpButton);

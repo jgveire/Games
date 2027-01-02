@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, PULSE, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
+import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -111,11 +111,12 @@ test('a shot enemy leaves its pick-up, and flying over it collects it', () => {
   assert.ok(world.score >= 120);
 });
 
-test('from level 3 there are three special weapons, the last one just before the boss; from level 5 the middle one is the laser, from level 7 the first one the wave laser, and from level 9 the last one the pulse laser', () => {
+test('from level 3 there are three special weapons, the last one just before the boss; from level 5 the middle one is the laser, from level 7 the first one the wave laser, and from level 5 there are drones too', () => {
   LEVELS.forEach(({ waves }, level) => {
-    const found = waves.filter(({ drop }) => drop === 'missiles' || drop === 'laser' || drop === 'wave' || drop === 'pulse').sort((a, b) => a.at - b.at);
-    const expected = level < 2 ? [] : [level < 6 ? 'missiles' : 'wave', level < 4 ? 'missiles' : 'laser', level < 8 ? 'missiles' : 'pulse'];
+    const found = waves.filter(({ drop }) => drop === 'missiles' || drop === 'laser' || drop === 'wave').sort((a, b) => a.at - b.at);
+    const expected = level < 2 ? [] : [level < 6 ? 'missiles' : 'wave', level < 4 ? 'missiles' : 'laser', 'missiles'];
     assert.deepEqual(found.map(({ drop }) => drop), expected, `level ${level + 1}`);
+    assert.equal(waves.filter(({ drop }) => drop === 'drones').length, level < 4 ? 0 : 1, `level ${level + 1}`);
     if (level >= 2) assert.equal(found[2]!.at, Math.max(...waves.map((wave) => wave.at)), `level ${level + 1}`);
   });
 });
@@ -211,46 +212,54 @@ test('the laser can hurt a boss and what protects it, but not through the shield
   }
 });
 
-test('the pulse laser fires a fan twice per second in place of the guns, and leaves bullets alone', () => {
-  const world = newWorld();
-  world.pickups = [{ x: world.ship.x, y: world.ship.y, kind: 'pulse', time: 0 }];
-  world.step(0.001, idle);
-  assert.deepEqual([world.laserTime, world.laserKind], [LASER_SECONDS, 'pulse']);
+test('the special weapons of a level come in another order each time', () => {
+  const dropsOf = (seed: number): string[] => {
+    const world = newWorld({ level: 6, random: numbers(seed) });
+    const drops: string[] = [];
+    for (let time = 0; time < 85; time += 0.05) {
+      world.safe = 99;
+      world.step(0.05, idle);
+      for (const enemy of world.enemies) {
+        if (enemy.drop && enemy.drop !== 'power' && enemy.drop !== 'shield') drops.push(enemy.drop);
+        enemy.drop = undefined;
+      }
+    }
+    return drops;
+  };
+  const orders = [1, 2, 3, 4, 5, 6].map(dropsOf);
+  for (const order of orders) assert.deepEqual([...order].sort(), ['drones', 'laser', 'missiles', 'wave']);
+  assert.ok(new Set(orders.map(String)).size > 1);
+});
+
+test('two drones fly beside the ship and fire along with any weapon', () => {
+  const world = newWorld({ power: 1 });
+  world.pickups = [{ x: world.ship.x, y: world.ship.y, kind: 'drones', time: 0 }];
+  world.step(0.01, idle);
   world.safe = 99;
-  world.bullets = [{ x: world.ship.x, y: world.ship.y - 60, vx: 0, vy: 0, radius: 5 }];
-  const first = world.step(0.001, firing);
-  assert.ok(first.some(({ type }) => type === 'pulse'));
-  assert.equal(world.pulses.length, PULSE.count);
-  assert.ok(world.pulses.every(({ vy }) => vy < 0));
-  const events = run(world, 1.9, firing);
-  assert.equal(events.filter(({ type }) => type === 'pulse').length, 3);
-  assert.ok(!events.some(({ type }) => type === 'shot'));
-  assert.equal(world.bullets.length, 1);
+  run(world, 1, idle);
+  const [left, right] = world.drones;
+  assert.ok(left!.x < world.ship.x - 40 && right!.x > world.ship.x + 40);
+  world.step(0.001, firing);
+  assert.equal(world.shots.length, 3);
+  world.shots = [];
+  world.laserTime = 5;
+  run(world, 0.3, firing);
+  assert.ok(world.isLaserOn && world.shots.length >= 2);
 });
 
-test('a bullet of the pulse laser goes through everything, and hurts each enemy once', () => {
-  const world = withLaser();
-  const { x, y } = world.ship;
-  const enemies = [150, 260].map((up) => enemyAt(x, y - up, { health: 50, kind: 'medium' }));
-  world.enemies = [...enemies];
-  world.laserTime = 0;
-  world.pulses = [{ x, y: y - 60, vx: 0, vy: -PULSE.speed, hits: new Set() }];
-  run(world, 0.7, idle);
-  assert.deepEqual(enemies.map(({ health }) => health), [50 - PULSE.damage, 50 - PULSE.damage]);
-});
-
-test('the pulse laser can hurt a boss and what protects it, but not through the shield of the battle station', () => {
-  for (const level of [3, 5]) {
-    const world = atBoss(level);
-    const boss = world.boss!;
-    Object.assign(world, { laserTime: 5, laserKind: 'pulse', safe: 99 });
-    world.ship.x = boss.x;
-    const guards = boss.guards!.reduce((sum, left) => sum + left, 0);
-    const { health } = boss;
-    for (let time = 0; time < 2; time += 0.05) world.step(0.05, firing);
-    assert.ok(boss.guards!.reduce((sum, left) => sum + left, 0) < guards, 'guards');
-    assert.equal(boss.health < health, level === 3);
-  }
+test('the drones stay until a life is lost, and a shield saves them', () => {
+  const world = newWorld({ hasDrones: true });
+  const hit = (): void => {
+    world.safe = 0;
+    world.bullets = [{ x: world.ship.x, y: world.ship.y, vx: 0, vy: 0, radius: 5 }];
+    world.step(0.01, idle);
+  };
+  assert.equal(world.drones.length, 2);
+  world.hasShield = true;
+  hit();
+  assert.deepEqual([world.hasShield, world.drones.length], [false, 2]);
+  hit();
+  assert.equal(world.drones.length, 0);
 });
 
 test('missiles come on top of the shots for ten seconds', () => {

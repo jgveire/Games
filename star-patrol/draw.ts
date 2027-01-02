@@ -24,8 +24,6 @@ const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2, rock: 0.9 };
 /** Three thin beams that weave through each other. Length is of one wave, speed is how fast they run up. */
 const WAVES = { beams: 3, length: 190, speed: 420, spread: 70 };
 const WAVE_LINES = [[10, 'rgb(70 255 130 / 0.16)'], [5.5, 'rgb(70 255 130 / 0.38)'], [3.4, '#0b7a38'], [2.2, '#a8ffc4']] as const;
-/** The bullets of the pulse laser; the dark edge keeps them visible above sand and snow. */
-const PULSE_LINES = [[13, 'rgb(255 205 40 / 0.22)'], [7.5, '#7a4a00'], [5, '#ffd21f'], [2, '#fffbe0']] as const;
 const LASER_COLORS = { glow: '190 110 255', edge: '#3d1180', color: '#a04cff', core: '#f7edff' };
 const CLOUD_DISTANCE = 460;
 /** The Earth and the stars are much farther away than the stations and asteroids. */
@@ -298,11 +296,11 @@ export class Picture {
       context.drawImage(sprite.image, pickup.x - (sprite.width * size) / 2, pickup.y - (sprite.height * size) / 2, sprite.width * size, sprite.height * size);
     }
     for (const shot of world.shots) context.drawImage(sprites.shot, shot.x - 5, shot.y - 16, 10, 32);
-    if (world.pulses.length) this.drawPulses(world);
     this.drawMissiles(world, seconds, sprites);
     if (world.state !== 'lost') {
       if (world.isLaserOn && world.laserKind === 'laser') this.drawLaser(world);
       if (world.isLaserOn && world.laserKind === 'wave') this.drawWaves(world);
+      this.drawDrones(world, sprites);
       this.drawShip(world, sprites);
     }
     context.globalCompositeOperation = 'lighter';
@@ -542,6 +540,17 @@ export class Picture {
   /** The ship gets more wings and guns with its firepower. */
   private ship({ power }: World, { ships }: Sprites): Sprite {
     return ships[Math.min(ships.length, Math.max(1, power)) - 1]!;
+  }
+
+  private drawDrones({ drones, ship }: World, { drone: { image, width, height }, flame }: Sprites): void {
+    const { context } = this;
+    for (const { x, y } of drones) {
+      context.globalCompositeOperation = 'lighter';
+      context.drawImage(flame, x - 4, y + 9, 8, 12 + Math.random() * 6);
+      context.globalCompositeOperation = 'source-over';
+      const narrow = width * (1 - Math.abs(ship.tilt) * 0.28);
+      context.drawImage(image, x - narrow / 2, y - height / 2, narrow, height);
+    }
   }
 
   private drawShip(world: World, sprites: Sprites): void {
@@ -1155,23 +1164,6 @@ export class Picture {
   }
 
   /** From the nose of the ship to the top of the screen. */
-  private drawPulses({ pulses }: World): void {
-    const { context } = this;
-    const path = new Path2D();
-    for (const { x, y, vx, vy } of pulses) {
-      // Half of the length to each side, in the direction it flies.
-      const part = 8 / Math.hypot(vx, vy);
-      path.moveTo(x - vx * part, y - vy * part);
-      path.lineTo(x + vx * part, y + vy * part);
-    }
-    context.lineCap = 'round';
-    for (const [width, color] of PULSE_LINES) {
-      context.lineWidth = width;
-      context.strokeStyle = color;
-      context.stroke(path);
-    }
-  }
-
   private drawWaves({ ship }: World): void {
     const { context } = this;
     const bottom = ship.y - LASER.nose;

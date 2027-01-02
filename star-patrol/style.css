@@ -104,7 +104,6 @@ header > .round {
 .weapon i { display: block; height: 100%; background: #3ddc84; transform-origin: left; }
 #laser i { background: #b06bff; }
 #wave i { background: #a5e635; }
-#pulse i { background: #ffe03d; }
 .weapon.ending { animation: blink 0.25s infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .weapon.ending { animation: none; } }
 #power { display: flex; align-items: end; gap: 3px; margin-bottom: 8px; }
