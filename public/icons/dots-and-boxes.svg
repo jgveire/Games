@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2f1c5c"/>
+    <stop offset="1" stop-color="#6a3fb8"/>
+  </linearGradient>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <!-- The drawing of the menu. -->
+  <g transform="translate(36 36) scale(4.4)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#7fa8ff" fill-opacity=".55" d="M18 18H50V50H18Z"/>
+    <path fill="#ff86ab" fill-opacity=".55" d="M50 50H82V82H50Z"/>
+    <path stroke="#c3b3e8" stroke-width="5" d="M50 50V18H18V50H82V82H50V50M18 50V82"/>
+    <path stroke="#f1ecfb" stroke-width="13" d="M18 18h.01M50 18h.01M82 18h.01M18 50h.01M50 50h.01M82 50h.01M18 82h.01M50 82h.01M82 82h.01"/>
+  </g>
+</svg>

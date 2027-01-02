@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2f1c5c"/>
+    <stop offset="1" stop-color="#6a3fb8"/>
+  </linearGradient>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <!-- Bolder and with less detail than the drawing of the menu, to stay clear in a browser tab. -->
+  <path fill="#ff86ab" d="M256 172 184 36 256 72 328 36Z"/>
+  <path fill="#f1ecfb" d="M256 204 290 318 448 416V472L310 448 290 480H222L202 448 64 472V416L222 318Z"/>
+</svg>

@@ -30,3 +30,5 @@ Installing the app and playing offline need HTTPS (or localhost), so they don't 
 
 1. Create a folder with its own `index.html`; the build finds it by itself.
 2. Add a link to it in `index.html` and its name to `menu/texts.ts`.
+3. Add its icon to `public/icons/`, as an SVG for the browser tab and a PNG of 512×512 for the preview of a shared
+   link, and name both in the head of its page, like the other games do.

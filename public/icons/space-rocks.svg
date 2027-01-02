@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2f1c5c"/>
+    <stop offset="1" stop-color="#6a3fb8"/>
+  </linearGradient>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <!-- Bolder and with less detail than the drawing of the menu, to stay clear in a browser tab. -->
+  <path fill="#c3b3e8" d="M372 36 446 30 486 84 468 152 402 166 346 112Z"/>
+  <!-- The rocket of the app icon. -->
+  <g transform="translate(200 312) rotate(45) scale(.98) translate(-256 -256)">
+    <path fill="#ff86ab" d="M216 340C216 396 236 420 256 440 276 420 296 396 296 340Z"/>
+    <path fill="#f1ecfb" d="M256 64C326 126 340 226 314 334H198C172 226 186 126 256 64ZM186 232 128 300V384L204 330ZM326 232 384 300V384L308 330Z"/>
+    <circle cx="256" cy="204" r="38" fill="#3f6fe0"/>
+  </g>
+</svg>
