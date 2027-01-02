@@ -293,8 +293,14 @@ legend { margin-bottom: 8px; padding: 0; }
   /* With room for the title that sticks out of the next box. */
   gap: clamp(30px, 5.5vh, 50px);
   width: calc((100vw - var(--field)) / 2);
+  /* The stars of the loading screen, but standing still. Every layer repeats at its own distance, so no rows show. */
   background:
-    repeating-linear-gradient(rgb(255 255 255 / 0.03) 0 1px, transparent 1px 4px),
+    radial-gradient(circle, white 1px, transparent 1.6px) 20px 30px / 131px 173px,
+    radial-gradient(circle, #9fc0ff 1px, transparent 1.6px) 85px 140px / 173px 127px,
+    radial-gradient(circle, white 1px, transparent 1.6px) 110px 90px / 227px 211px,
+    radial-gradient(circle, #9fc0ff 1px, transparent 1.6px) 40px 60px / 269px 307px,
+    radial-gradient(circle, white 1.6px, transparent 2.2px) 60px 200px / 241px 283px,
+    radial-gradient(circle, white 1.6px, transparent 2.2px) 150px 20px / 337px 199px,
     linear-gradient(var(--angle), #090e1f, #1a2648 50%, #35509a);
   overflow: hidden;
 }
@@ -322,15 +328,15 @@ body:not(.cockpit) .side > *,
 }
 .cockpit #right::after { right: auto; left: 0; transform: scaleX(-1); }
 
-.box { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 10px; width: min(100%, 360px); padding: 8px; }
-/* The color of the story in the briefing, up to the inner edge of the frame with its cut corners. */
-.box::before,
+.box { position: relative; display: flex; flex-direction: column; gap: 10px; width: min(100%, 360px); padding: 8px; }
+/* Up to the inner edge of the frame, with its cut corners. */
 .screen {
   position: absolute;
   inset: -6px;
+  display: grid;
+  place-items: center;
   clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 }
-.box::before { content: ""; z-index: -1; background: #0c1329; }
 .box h2 { align-self: center; margin: -42px 0 4px; padding: 7px 22px 10px; font-size: 1.05rem; white-space: nowrap; }
 .box p { color: var(--text-soft); font-size: 0.9375rem; }
 /* The screen fills the whole box, with the text on top of it. */
@@ -345,7 +351,6 @@ body:not(.cockpit) .side > *,
 #side-best { text-align: center; }
 kbd { flex: none; min-width: 74px; padding: 2px 8px; border: 2px solid #5d86ee; border-radius: 3px; color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 700; text-align: center; }
 
-.screen { display: grid; place-items: center; }
 .screen canvas { position: absolute; top: 36px; left: 6%; width: 88%; height: calc(100% - 104px); object-fit: contain; }
 #ship-picture { height: clamp(90px, 21vh, 190px); }
 #ship-picture canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -369,9 +374,6 @@ kbd { flex: none; min-width: 74px; padding: 2px 8px; border: 2px solid #5d86ee; 
 .cockpit #shield-icon.off { opacity: 0.25; }
 .cockpit #power { align-items: stretch; height: 16px; margin: 0; }
 .cockpit #power i { flex: 1; width: auto; height: auto; }
-/* Lighter than in the field, to stand out from the dark box. */
-.cockpit #power i:not(.on),
-.cockpit .weapon b { background: #27355f; }
 .cockpit .weapon { grid-column: 1 / -1; order: 1; gap: 10px; margin: 0; }
 .cockpit .weapon b { flex: 1; height: 16px; padding: 3px; }
 
