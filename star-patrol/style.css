@@ -270,6 +270,7 @@ body:not(.touch) .touch { display: none; }
 @media (hover: hover) { #buttons > :hover, .done:hover, #levels button:enabled:hover { filter: brightness(1.1); } }
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset:disabled { opacity: 0.4; }
 legend { margin-bottom: 8px; padding: 0; }
 .choices { display: flex; padding: 4px; background: rgb(6 10 26 / 0.6); clip-path: var(--cut); }
 .choices label { position: relative; flex: 1; }

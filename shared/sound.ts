@@ -36,15 +36,23 @@ export function unlockSound(): void {
   if (context.state !== 'running') context.resume().catch(() => { /* No sound; the game goes on. */ });
 }
 
-interface Sound { source: AudioScheduledSourceNode; output: AudioNode }
+/** For music, which has to be planned ahead. Undefined while muted or not yet allowed. */
+export const getAudio = (): AudioContext | undefined => (muted || context?.state !== 'running' ? undefined : context);
 
-function createNoise(context: AudioContext, pitch: number): Sound {
+/** Two seconds of it. */
+export function getNoise(context: AudioContext): AudioBuffer {
   if (!noiseBuffer) {
     noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const samples = noiseBuffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   }
-  const source = new AudioBufferSourceNode(context, { buffer: noiseBuffer, loop: true });
+  return noiseBuffer;
+}
+
+interface Sound { source: AudioScheduledSourceNode; output: AudioNode }
+
+function createNoise(context: AudioContext, pitch: number): Sound {
+  const source = new AudioBufferSourceNode(context, { buffer: getNoise(context), loop: true });
   return { source, output: source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: pitch })) };
 }
 

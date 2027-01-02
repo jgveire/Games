@@ -4,6 +4,7 @@ import '../shared/settings.ts';
 import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
 import type { Note } from '../shared/sound.ts';
 import { Cockpit } from './cockpit.ts';
+import { isMusicOn, playMusic, rewindMusic, setMusicOn } from './music.ts';
 import { Picture } from './draw.ts';
 import { LEVELS } from './levels.ts';
 import type { PickupKind } from './levels.ts';
@@ -72,6 +73,7 @@ const settingsButton = find<HTMLButtonElement>('#open-settings');
 const message = find('#message');
 const bossBar = find('#boss');
 const difficultyChoices = find('#difficulty');
+const musicChoices = find<HTMLFieldSetElement>('#music');
 
 const language = currentLanguage();
 const texts = TEXTS[language];
@@ -129,8 +131,14 @@ function run(time: number): void {
     dragY = 0;
   }
   picture.draw(world, seconds);
+  showMusic();
   const goesOn = state === 'playing' || state === 'ending' || (state === 'lost' && picture.isBusy);
   frame = goesOn ? requestAnimationFrame(run) : 0;
+}
+
+/** Only while flying, and another song from the warning for the boss on. */
+function showMusic(): void {
+  playMusic(state !== 'playing' ? undefined : world.state === 'flying' ? 'mission' : 'boss');
 }
 
 function startRunning(): void {
@@ -153,6 +161,8 @@ function handle(events: readonly GameEvent[]): void {
 function startLevel(level: number, { power, hasDrones, hasBriefing = true }: { power?: number; hasDrones?: boolean; hasBriefing?: boolean } = {}): void {
   state = 'loading';
   const start = ++starts;
+  showMusic();
+  rewindMusic();
   panel.hidden = true;
   showMessage(texts.labels.loading);
   showStatus();
@@ -223,6 +233,7 @@ function showLevels(): void {
 const starsHtml = (stars: number): string => [1, 2, 3].map((star) => `<span class="star${star <= stars ? ' on' : ''}">★</span>`).join('');
 
 function showPanel(isBest = false): void {
+  showMusic();
   const isLevels = state === 'levels';
   const isEnd = state === 'won' || state === 'lost';
   const isBriefing = state === 'briefing';
@@ -479,7 +490,9 @@ find('#sound').addEventListener('change', (event) => {
   setMuted((event.target as HTMLInputElement).value === 'off');
   unlockSound();
   play(SOUNDS.pickup);
+  musicChoices.disabled = isMuted();
 });
+musicChoices.addEventListener('change', (event) => setMusicOn((event.target as HTMLInputElement).value === 'on'));
 difficultyChoices.addEventListener('change', (event) => {
   difficulty = (event.target as HTMLInputElement).value as Difficulty;
   saveDifficulty(difficulty);
@@ -502,5 +515,8 @@ translatePage(language, texts.labels);
 document.title = texts.labels.title;
 find<HTMLInputElement>(`#difficulty [value=${difficulty}]`).checked = true;
 find<HTMLInputElement>(`#sound [value=${isMuted() ? 'off' : 'on'}]`).checked = true;
+find<HTMLInputElement>(`#music [value=${isMusicOn() ? 'on' : 'off'}]`).checked = true;
+// Without sound there is no music either.
+musicChoices.disabled = isMuted();
 setTouch(matchMedia('(pointer: coarse)').matches);
 void load();
