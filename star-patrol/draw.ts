@@ -2,7 +2,6 @@
 
 import { LANDSCAPE_LENGTH, LEVELS } from './levels.ts';
 import type { Kind, Point, Theme } from './levels.ts';
-import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
@@ -103,11 +102,11 @@ export class Picture {
     return this.particles.length > 0;
   }
 
-  /** Makes the landscape and the ships of a level; takes a moment the first time. */
-  prepare(theme: Theme): void {
+  /** Shows this landscape from now on, and makes the ships of its level. */
+  prepare(theme: Theme, scenery: Scenery): void {
     this.theme = theme;
-    this.scenery = getScenery(theme);
-    if (!this.cloudShadows.length) this.cloudShadows = this.scenery.clouds.map((cloud) => recolor(cloud, '#04101c'));
+    this.scenery = scenery;
+    if (!this.cloudShadows.length) this.cloudShadows = scenery.clouds.map((cloud) => recolor(cloud, '#04101c'));
     this.particles = [];
     this.shake = 0;
     this.createSprites();

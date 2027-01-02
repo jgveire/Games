@@ -5,6 +5,7 @@
 import { drawArcticDetail, drawArcticLandmarks, drawAsteroidLandmarks, drawDesertDetail, drawDesertLandmarks, drawEarthLandmarks, drawFarRock, drawGlowPlant, drawHullDetail, drawJungleLandmarks, drawMoonCrater, drawMoonLandmarks, drawMothershipLandmarks, drawOceanLandmarks, drawOrbitLandmarks, drawVolcanoDetail, drawVolcanoLandmarks, getAlienTrees, getFirs, getTrees, isRoad, tree } from './landmarks.ts';
 import { ISLANDS, LAKES, LANDMARKS, LANDSCAPE_LENGTH, REEFS, awayFrom, lavaX, riverX } from './levels.ts';
 import type { Place, Theme } from './levels.ts';
+import { remember } from './pictures.ts';
 import { WIDTH } from './world.ts';
 
 export interface Scenery {
@@ -752,11 +753,13 @@ function createFront(draw: (context: Context) => void, length = LANDSCAPE_LENGTH
 }
 
 /** A small picture of the level, from the start of the landscape. */
-export function createPreview(theme: Theme, length: number): HTMLCanvasElement {
-  const canvas = createGround(theme, length, PREVIEW.detail, PREVIEW.sharp);
-  const front = FRONTS[theme];
-  if (front) canvas.getContext('2d')!.drawImage(createFront(front, length, PREVIEW.sharp), 0, 0, WIDTH, length);
-  return canvas;
+export function getPreview(theme: Theme, length: number): Promise<HTMLCanvasElement> {
+  return remember(`preview ${theme}`, () => {
+    const canvas = createGround(theme, length, PREVIEW.detail, PREVIEW.sharp);
+    const front = FRONTS[theme];
+    if (front) canvas.getContext('2d')!.drawImage(createFront(front, length, PREVIEW.sharp), 0, 0, WIDTH, length);
+    return canvas;
+  });
 }
 
 function createGround(theme: Theme, length = LANDSCAPE_LENGTH, detail = DETAIL, sharp = SHARP): HTMLCanvasElement {
@@ -827,12 +830,17 @@ const createClouds = (theme: Theme): HTMLCanvasElement[] => {
 };
 const made = new Map<Theme, Scenery>();
 
-/** Takes a moment the first time, and is remembered after that. */
-export function getScenery(theme: Theme): Scenery {
+/** Takes a moment the first time, and is remembered after that, also when the game starts again. */
+export async function getScenery(theme: Theme): Promise<Scenery> {
   let scenery = made.get(theme);
   if (!scenery) {
     const front = FRONTS[theme];
-    scenery = { ground: createGround(theme), clouds: createClouds(theme), ...(front && { front: createFront(front) }), ...(theme === 'ocean' && { shimmer: createShimmer() }) };
+    scenery = {
+      ground: await remember(`ground ${theme}`, () => createGround(theme)),
+      clouds: createClouds(theme),
+      ...(front && { front: await remember(`front ${theme}`, () => createFront(front)) }),
+      ...(theme === 'ocean' && { shimmer: await remember('shimmer', createShimmer) }),
+    };
     // A landscape takes megabytes, so only the last two are kept.
     if (made.size > 1) made.delete([...made.keys()][0]!);
     made.set(theme, scenery);

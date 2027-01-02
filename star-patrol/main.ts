@@ -7,7 +7,7 @@ import { Picture } from './draw.ts';
 import { LEVELS } from './levels.ts';
 import type { PickupKind } from './levels.ts';
 import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, saveKnowsHelp, saveResult } from './progress.ts';
-import { createPreview } from './scenery.ts';
+import { getPreview, getScenery } from './scenery.ts';
 import { createPickup, createShip } from './sprites.ts';
 import { TEXTS } from './texts.ts';
 import { LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, WIDTH, World } from './world.ts';
@@ -82,6 +82,8 @@ let world = new World({ level: 0, difficulty });
 let state: 'levels' | 'loading' | 'briefing' | 'playing' | 'paused' | 'ending' | 'lost' | 'won' = 'loading';
 let lastTime = 0;
 let frame = 0;
+/** Counts the levels that were started, to notice that another one was started while loading. */
+let starts = 0;
 let pointer: number | undefined;
 let pointerX = 0;
 let pointerY = 0;
@@ -146,16 +148,19 @@ function handle(events: readonly GameEvent[]): void {
 
 function startLevel(level: number, { power, hasBriefing = true }: { power?: number; hasBriefing?: boolean } = {}): void {
   state = 'loading';
+  const start = ++starts;
   panel.hidden = true;
   showMessage(texts.labels.loading);
   showStatus();
   // The browser has to show the message before the landscape is made.
-  requestAnimationFrame(() => setTimeout(() => {
+  requestAnimationFrame(() => setTimeout(async () => {
+    const { theme } = LEVELS[level]!;
+    const scenery = await getScenery(theme);
     // The player went back while it was loading.
-    if (state !== 'loading') return;
+    if (state !== 'loading' || start !== starts) return;
     world = new World({ level, difficulty, ...(power && { power }) });
     world.resize(canvas.clientWidth, canvas.clientHeight);
-    picture.prepare(LEVELS[level]!.theme);
+    picture.prepare(theme, scenery);
     if (hasBriefing) {
       // The level is ready behind it.
       picture.draw(world, 0);
@@ -164,7 +169,7 @@ function startLevel(level: number, { power, hasBriefing = true }: { power?: numb
       showPanel();
       return;
     }
-    showMessage(`${texts.level(level + 1)}\n${texts.themes[LEVELS[level]!.theme]}`, 2);
+    showMessage(`${texts.level(level + 1)}\n${texts.themes[theme]}`, 2);
     goOn();
     // The player may have left while it was loading.
     if (document.hidden) pause();
@@ -271,18 +276,18 @@ function fitTitle(): void {
 }
 
 /** A button with a small picture of the landscape. */
-function createLevel(level: number): void {
+async function createLevel(level: number): Promise<void> {
   const { theme } = LEVELS[level]!;
   const button = document.createElement('button');
   button.type = 'button';
   button.innerHTML = '<strong></strong><span></span><small></small>';
-  button.prepend(createPreview(theme, WIDTH * 0.75));
+  button.prepend(await getPreview(theme, WIDTH * 0.75));
   button.querySelector('strong')!.textContent = `${level + 1}. ${texts.themes[theme]}`;
   button.addEventListener('click', () => startLevel(level));
   find('#levels').append(button);
 }
 
-/** Paints everything in steps, so the loading screen can show how far it is. */
+/** Gets or paints everything in steps, so the loading screen can show how far it is. */
 async function load(): Promise<void> {
   const loading = find('#loading');
   const progress = find('#progress');
@@ -291,7 +296,10 @@ async function load(): Promise<void> {
   const steps = [
     ...LEVELS.map((_, level) => () => createLevel(level)),
     showPickups,
-    () => picture.prepare(LEVELS[openLevel()]!.theme),
+    async () => {
+      const { theme } = LEVELS[openLevel()]!;
+      picture.prepare(theme, await getScenery(theme));
+    },
   ];
   for (const [done, step] of steps.entries()) {
     const part = (done + 1) / (steps.length + 1);
@@ -299,7 +307,7 @@ async function load(): Promise<void> {
     (progress.firstElementChild as HTMLElement).style.transform = `scaleX(${part})`;
     // The browser has to show it before the next step starts.
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-    step();
+    await step();
   }
   resize();
   const isFirstTime = !knowsHelp();
