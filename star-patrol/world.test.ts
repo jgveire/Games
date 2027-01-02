@@ -651,7 +651,7 @@ test('tanks drive slowly over the map, and never into the water or a building', 
     let count = 0;
     for (let distance = 0; distance < 1200; distance += 15) {
       // A super heavy tank always starts in the middle of the free space, and needs more of it.
-      for (const aside of [-20, 0, 20, ...(level >= 4 ? [undefined] : [])]) {
+      for (const aside of [-20, 0, 20, ...(level >= 2 ? [undefined] : [])]) {
         const world = newWorld({ level });
         world.distance = distance;
         const tank = enemyAt(groundX(theme, -40 - distance) + (RAILS[theme] ? 0 : aside ?? 0), -40, { kind: aside === undefined ? 'tank' : 'ground' });
@@ -672,12 +672,12 @@ test('tanks drive slowly over the map, and never into the water or a building', 
   });
 });
 
-test('super heavy tanks come from mission 5 on, and more of them later', () => {
+test('super heavy tanks come from mission 3 on, and more of them later', () => {
   const counts = LEVELS.map(({ waves }) => waves.reduce((sum, { kind, count, tanks = [] }) => {
     assert.ok(!tanks.length || kind === 'ground');
     return sum + tanks.filter((index) => index < count).length;
   }, 0));
-  assert.deepEqual(counts, [0, 0, 0, 0, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(counts, [0, 0, 1, 2, 2, 2, 3, 3, 4, 4]);
 });
 
 test('a super heavy tank fires two shells side by side, that no shield stops', () => {

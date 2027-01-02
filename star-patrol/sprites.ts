@@ -1684,6 +1684,35 @@ const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [nu
 
 const TRACK = '#272c42';
 
+/** A desert cruiser on six balloon tires, with a white nose and sand-colored covers. */
+function drawDesertTank(context: Context, part: number): void {
+  for (const y of [-22, 0, 22]) {
+    const wheel: Points = [[13, y - 9], [24, y - 9], [28, y - 5.5], [28, y + 5.5], [24, y + 9], [13, y + 9]];
+    pair(context, wheel, '#2c3040', 1.6);
+    treads(context, wheel, [19, 27], 3.6, '#6a7188', part);
+  }
+  plate(context, [[0, -35], [10, -32], [17, -18], [18, 18], [12, 32], [0, 34]], '#54709e', 2.6);
+  plate(context, [[0, -35], [10, -32], [14.4, -23], [0, -19]], WHITE, 1.5);
+  // Covers over the wheels in the middle.
+  pair(context, [[14, -11], [21, -8], [22, 8], [14, 11]], '#d9a860', 1.6, 1);
+  panels(context, [[[0, 16], [18, 16]], [[18, -5], [18.4, 5]]]);
+  vents(context, 7, 20, 6, 7, '#ffa22b', 2);
+}
+
+/** A snow crawler: a wide plow, heavy tracks, and white stripes over its orange armor. */
+function drawArcticTank(context: Context, part: number): void {
+  const track: Points = [[13, -25], [25, -25], [28, -20], [28, 26], [25, 31], [13, 31]];
+  pair(context, track, TRACK, 1.6);
+  treads(context, track, [18, 27], 3.6, '#717a98', part);
+  plate(context, [[0, -37], [15, -35], [28.6, -29], [27, -24], [14, -29], [0, -31]], STEEL, 1.7);
+  plate(context, [[0, -29], [11, -28], [18, -18], [18, 22], [12, 31], [0, 33]], '#e8682f', 2.6);
+  plate(context, [[0, -29], [11, -28], [15, -22], [0, -19]], DARK, 1.3, 1);
+  pair(context, [[14, -14], [21, -11], [22, 10], [18, 14], [14, 14]], WHITE, 1.6, 1);
+  paint(context, [[11, 16], [15, 16], [15, 23], [11, 28]], WHITE);
+  panels(context, [[[0, 16], [18, 16]], [[17.6, -6], [18, 7]]]);
+  vents(context, 5.6, 20, 5.4, 7, '#ffa22b', 2);
+}
+
 /** A crawler for the lava: two wide tracks, a dozer blade and hot vents. */
 function drawMagmaTank(context: Context, part: number): void {
   const track: Points = [[13, -27], [25, -27], [28, -22], [28, 25], [25, 30], [13, 30]];
@@ -1782,8 +1811,9 @@ function drawTankTurret(context: Context): void {
   armor(context, oval(0, 4, 4.6), '#a23d3a', 1.2, 0.9);
 }
 
-/** From mission 5 on. */
+/** From mission 3 on. */
 const TANKS: Partial<Record<Theme, (context: Context, part: number) => void>> = {
+  desert: drawDesertTank, arctic: drawArcticTank,
   volcano: drawMagmaTank, orbit: drawRailTank, asteroids: drawOreTank, moon: drawMoonTank, jungle: drawJungleTank, mothership: drawMothershipTank,
 };
 
