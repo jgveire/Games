@@ -22,6 +22,8 @@ export interface Wave {
   mirror?: boolean;
   /** Which ones are a super heavy tank instead; 0 is the first. */
   tanks?: readonly number[];
+  /** The same, but only on hard. */
+  hardTanks?: readonly number[];
   /** Left by the last one of the wave. */
   /** Missiles, lasers and drones change places with each other each time. */
   drop?: PickupKind;
@@ -169,7 +171,7 @@ const EARTH: Level = {
     { at: 23, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
     { at: 28, kind: 'light', path: 'down', count: 5, spread: 62 },
     { at: 32, kind: 'light', path: 'hook', count: 6, gap: 0.4, drop: 'power' },
-    { at: 36, kind: 'ground', path: 'ground', count: 3, gap: 2.2 },
+    { at: 36, kind: 'ground', path: 'ground', count: 3, gap: 2.2, hardTanks: [0] },
     { at: 38, kind: 'light', path: 'hook', count: 6, gap: 0.4, mirror: true },
     { at: 43, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 48, kind: 'light', path: 'cross', count: 5, gap: 0.4 },
@@ -204,7 +206,7 @@ const OCEAN: Level = {
     { at: 39, kind: 'light', path: 'cross', count: 6, gap: 0.36, mirror: true },
     { at: 45, kind: 'medium', path: 'down', count: 3, spread: 110, drop: 'power' },
     { at: 50, kind: 'light', path: 'hook', count: 7, gap: 0.34 },
-    { at: 53, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
+    { at: 53, kind: 'ground', path: 'ground', count: 4, gap: 1.5, hardTanks: [0] },
     { at: 56, kind: 'light', path: 'loop', count: 8, gap: 0.34, mirror: true },
     { at: 61, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
     { at: 64, kind: 'light', path: 'snake', count: 8, gap: 0.36, mirror: true },

@@ -140,6 +140,8 @@ const BREATH = { charge: 0.8, seconds: 1.9, flames: 36 };
 /** A wall of ice has this many blocks side by side, with an opening in it. */
 const WALL_BLOCKS = 11;
 const WALL_OPENING = 120;
+/** Seconds between two walls, so there is time to get from one opening to the next. */
+const WALL_INTERVAL = 1.5;
 /** Much smaller than the ship looks, so a near miss is a miss. */
 export const SHIP_RADIUS = 8;
 
@@ -316,6 +318,8 @@ export class World {
   safe = 1.5;
 
   private readonly difficulty: Difficulty;
+  /** Where the opening of the last wall of ice is. */
+  private opening = 0;
   private readonly settings: (typeof DIFFICULTIES)[Difficulty];
   private readonly random: () => number;
   private readonly arrivals: { at: number; enemy: Enemy }[];
@@ -614,8 +618,9 @@ export class World {
     });
   }
 
-  private create({ kind: usual, path, count, spread, scatter, mirror = false, tanks, drop }: Wave, index = 0): Enemy {
-    const kind = tanks?.includes(index) ? 'tank' : usual;
+  private create({ kind: usual, path, count, spread, scatter, mirror = false, tanks, hardTanks, drop }: Wave, index = 0): Enemy {
+    const isTank = tanks?.includes(index) || (this.difficulty === 'hard' && hardTanks?.includes(index));
+    const kind = isTank ? 'tank' : usual;
     return {
       kind, path, time: 0, mirror,
       offset: scatter ? (this.random() - 0.5) * (WIDTH - 60) : spread ? (index - (count - 1) / 2) * spread : 0,
@@ -969,7 +974,7 @@ export class World {
     const attacks: readonly Attack[] = ATTACKS[boss.kind][boss.angry ? 'angry' : 'calm'];
     const attack = attacks[boss.attack++ % attacks.length]!;
     this.attack(boss, attack);
-    const takes = attack === 'dive' ? DIVE.ends : attack === 'breath' ? BREATH.charge + BREATH.seconds * (boss.angry ? 2 : 1) : attack === 'lasers' ? 1.7 : 0;
+    const takes = attack === 'dive' ? DIVE.ends : attack === 'breath' ? BREATH.charge + BREATH.seconds * (boss.angry ? 2 : 1) : attack === 'lasers' ? 1.7 : attack === 'wall' && boss.angry ? WALL_INTERVAL : 0;
     boss.nextAttack = (boss.angry ? 1.25 : 1.7) * this.settings.reload + takes;
   }
 
@@ -1015,14 +1020,16 @@ export class World {
         for (let i = 0; i < 16; i++) this.shoot(boss, ((i + turn) / 16) * Math.PI * 2, 0.85, 6);
       });
     } else if (attack === 'wall') {
-      let opening = this.ship.x;
+      // The ship still has to get through a wall that is on its way.
+      let opening = this.bullets.some(({ look, y }) => look === 'ice' && y < this.ship.y) ? this.opening : this.ship.x;
       for (let i = 0; i < (boss.angry ? 2 : 1); i++) {
         // Never far from the one before, so there is time to get there.
         opening += (this.random() < 0.5 ? -1 : 1) * (70 + this.random() * 60);
         if (opening < 60 || opening > WIDTH - 60) opening = WIDTH / 2 + (opening < 60 ? -30 : 30);
         const middle = opening;
-        later(i * 1.5, () => this.dropWall(middle));
+        later(i * WALL_INTERVAL, () => this.dropWall(middle));
       }
+      this.opening = opening;
     } else if (attack === 'breath') {
       boss.charge = BREATH.charge;
       const side = this.random() < 0.5 ? -1 : 1;

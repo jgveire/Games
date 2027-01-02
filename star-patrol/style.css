@@ -201,7 +201,8 @@ dialog h2 { flex: none; align-self: center; width: calc((100% - 20px) * 0.88); m
 .star { color: rgb(255 255 255 / 0.2); }
 .star.on { color: #ffc94a; }
 
-#results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+/* Next to each other, or one over the full width. */
+#results { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 0; }
 #results div,
 #help li { padding: 8px; background: rgb(6 10 26 / 0.6); clip-path: var(--cut); }
 #results dt { color: var(--text-soft); font-size: 0.875rem; }

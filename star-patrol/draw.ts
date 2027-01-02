@@ -670,12 +670,13 @@ export class Picture {
   }
 
   /** Foam along the boat, and waves that run away behind it. */
-  private drawWake({ x, y, time }: Enemy, { foam }: Sprites): void {
+  private drawWake({ x, y, time, kind }: Enemy, { foam }: Sprites): void {
     const { context } = this;
+    const broad = kind === 'tank' ? 2.2 : 1;
     for (let i = 0; i < 16; i++) {
       const part = (time * 0.8 + i / 16) % 1;
       const size = 9 + part * 15;
-      const side = Math.sin(i * 5.3) * (6 + part * 6);
+      const side = Math.sin(i * 5.3) * (6 + part * 6) * broad;
       context.globalAlpha = (1 - part) * 0.5;
       context.drawImage(foam, x + side - size / 2, y + 8 - part * 66 - size / 2, size, size);
     }
@@ -684,7 +685,7 @@ export class Picture {
     for (let i = 0; i < 5; i++) {
       const part = (time * 0.9 + i / 5) % 1;
       const top = y + 12 - part * 62;
-      const wide = 8 + part * 18;
+      const wide = (8 + part * 18) * broad;
       context.globalAlpha = (1 - part) * 0.75;
       context.lineWidth = 2.8 - part * 1.4;
       for (const side of [-1, 1]) {

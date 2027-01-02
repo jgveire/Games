@@ -68,7 +68,7 @@ const panel = find('#panel');
 const goButton = find<HTMLButtonElement>('#go');
 const allLevelsButton = find<HTMLButtonElement>('#all-levels');
 const pauseButton = find<HTMLButtonElement>('#pause');
-const backLink = find<HTMLAnchorElement>('header a');
+const backButton = find<HTMLButtonElement>('#back');
 const helpButton = find<HTMLButtonElement>('#open-help');
 const helpDialog = find<HTMLDialogElement>('#help');
 const settingsButton = find<HTMLButtonElement>('#open-settings');
@@ -262,6 +262,8 @@ function showPanel(isBest = false): void {
   find('#results').hidden = !isEnd;
   find('#final-score').textContent = String(world.score);
   find('#best').textContent = String(loadResults(difficulty)[world.level]!.score);
+  // With a new best score both would be the same.
+  find('#best').parentElement!.hidden = isBest;
   find('#levels').hidden = !isLevels;
   goButton.hidden = isLevels || (state === 'won' && !hasNext);
   goButton.textContent = isBriefing ? texts.start : state === 'paused' ? texts.resume : state === 'won' ? texts.next : texts.again;
@@ -421,7 +423,8 @@ function showStatus(): void {
   pauseButton.hidden = !isFlying || state === 'paused';
   pauseButton.disabled = state !== 'playing';
   settingsButton.hidden = state !== 'levels';
-  backLink.ariaLabel = state === 'levels' ? texts.labels.back : texts.labels.levels;
+  // The overview has a button to quit.
+  backButton.hidden = state === 'levels';
 }
 
 // ---- Controls ----
@@ -481,12 +484,7 @@ helpDialog.addEventListener('close', () => {
   if (state === 'levels' && panel.hidden) showLevels();
 });
 allLevelsButton.addEventListener('click', showLevels);
-// In a mission it goes to the levels, and from there to the menu.
-backLink.addEventListener('click', (event) => {
-  if (state === 'levels' || !find('#loading').hidden) return;
-  event.preventDefault();
-  showLevels();
-});
+backButton.addEventListener('click', showLevels);
 pauseButton.addEventListener('click', pause);
 find('#sound').addEventListener('change', (event) => {
   setMuted((event.target as HTMLInputElement).value === 'off');

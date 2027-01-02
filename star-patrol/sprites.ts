@@ -1684,6 +1684,32 @@ const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [nu
 
 const TRACK = '#272c42';
 
+/** The big brother of the normal tank: wide tracks under red side plates. */
+function drawFieldTank(context: Context, part: number): void {
+  const track: Points = [[13, -31], [25, -31], [28, -26], [28, 25], [25, 31], [13, 31]];
+  pair(context, track, TRACK, 1.6);
+  treads(context, track, [18, 27], 4, '#717a98', part);
+  plate(context, [[0, -33], [11, -34], [18, -23], [18, 23], [12, 32], [0, 33]], '#c79a4b', 2.6);
+  plate(context, [[0, -33], [11, -34], [15.4, -27], [0, -23]], DARK, 1.3, 1);
+  // Plates over the tracks, with a gap in the middle.
+  pair(context, [[14, -25], [21, -22], [23, -17], [23, -3], [14, -2]], '#8c3b34', 1.5, 1);
+  pair(context, [[14, 2], [23, 3], [23, 17], [21, 21], [14, 23]], '#8c3b34', 1.5, 1);
+  panels(context, [[[0, 16], [18, 16]], [[18.6, -19], [18.6, -5]], [[18.6, 5], [18.6, 18]]]);
+  vents(context, 7, 20, 6, 7, '#ffa22b', 2);
+}
+
+/** An armored gunship of the sea: a broad hull with a red bow, and a float on each side. */
+function drawWarship(context: Context): void {
+  pair(context, [[17, -8], [27, -5], [27, 6], [17, 8]], DARK, 1.3, 1);
+  pair(context, [[24, -24], [28, -13], [28.4, 20], [26, 27], [21, 27], [20, -12]], '#77839c', 1.6);
+  pair(context, [[24, -24], [28, -13], [28, -8], [20.2, -8], [20, -12]], RED, 1.1, 0.9);
+  plate(context, [[0, -37], [6, -28], [13, -15], [17, 0], [17, 21], [13, 33], [0, 35]], '#77839c', 2.6);
+  plate(context, [[0, -37], [6, -28], [10, -20.6], [0, -16]], RED, 1.5);
+  plate(context, [[0, -14], [8, -12], [12.6, -1], [13, 19], [10, 29], [0, 30]], '#c9d2e0', 1.8);
+  panels(context, [[[0, 16], [13, 16]]]);
+  vents(context, 5.6, 20, 5, 6, '#ffa22b', 2);
+}
+
 /** A desert cruiser on six balloon tires, with a white nose and sand-colored covers. */
 function drawDesertTank(context: Context, part: number): void {
   for (const y of [-22, 0, 22]) {
@@ -1811,9 +1837,8 @@ function drawTankTurret(context: Context): void {
   armor(context, oval(0, 4, 4.6), '#a23d3a', 1.2, 0.9);
 }
 
-/** From mission 3 on. */
-const TANKS: Partial<Record<Theme, (context: Context, part: number) => void>> = {
-  desert: drawDesertTank, arctic: drawArcticTank,
+const TANKS: Record<Theme, (context: Context, part: number) => void> = {
+  earth: drawFieldTank, ocean: drawWarship, desert: drawDesertTank, arctic: drawArcticTank,
   volcano: drawMagmaTank, orbit: drawRailTank, asteroids: drawOreTank, moon: drawMoonTank, jungle: drawJungleTank, mothership: drawMothershipTank,
 };
 
@@ -1915,7 +1940,7 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
     enemies: { light: enemy('light'), medium: enemy('medium'), heavy: enemy('heavy'), ground: enemy('ground') },
     /** The ground enemy with its treads in every position. */
     vehicles: Array.from({ length: positions }, (_, i) => enemy('ground', i / TREAD_STEPS)),
-    tanks: tank ? Array.from({ length: positions }, (_, i) => create(60, 76, scale, (context) => tank(context, i / TREAD_STEPS), true)) : [],
+    tanks: Array.from({ length: positions }, (_, i) => create(60, 76, scale, (context) => tank(context, i / TREAD_STEPS), true)),
     /** Made when it is needed for the first time. */
     part: (name: keyof typeof PARTS): Sprite => {
       let sprite = parts.get(name);

@@ -4,7 +4,6 @@ import type { BossKind, Theme } from './levels.ts';
 const en = {
   labels: {
     title: 'Star Patrol',
-    back: 'All games',
     pause: 'Pause',
     score: 'Score',
     best: 'Best',
@@ -87,7 +86,6 @@ export const TEXTS: Record<Language, typeof en> = {
   nl: {
     labels: {
       title: 'Star Patrol',
-      back: 'Alle spelletjes',
       pause: 'Pauze',
       score: 'Score',
       best: 'Record',

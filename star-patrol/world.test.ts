@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, TANK_GUN, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
+import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, SHIP_RADIUS, TANK_GUN, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -27,8 +27,8 @@ function run(world: World, seconds: number, controls: Controls): GameEvent[] {
 }
 
 /** Goes straight to the boss, which then has the given health left. */
-function atBoss(level: number, health?: number): World {
-  const world = newWorld({ level });
+function atBoss(level: number, health?: number, difficulty: Start['difficulty'] = 'medium'): World {
+  const world = newWorld({ level, difficulty });
   world.time = 500;
   for (let i = 0; i < 600 && world.state !== 'boss'; i++) {
     world.step(0.05, idle);
@@ -487,6 +487,33 @@ test('a wall of ice always has an opening that is wide enough', () => {
   }
 });
 
+test('there is time to steer through every wall of ice, one after the other', () => {
+  for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+    const world = atBoss(3, undefined, difficulty);
+    const boss = world.boss!;
+    boss.angry = true;
+    world.ship.y = 700;
+    let hits = 0;
+    let walls = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      // Only the walls count here.
+      world.bullets = world.bullets.filter(({ look }) => look === 'ice');
+      world.safe = 9;
+      const { ship, bullets } = world;
+      // Goes to the opening of the first wall that isn't past the ship yet, with the arrow keys.
+      const coming = bullets.filter(({ y }) => y < ship.y + 24);
+      const lowest = Math.max(...coming.map(({ y }) => y));
+      const edges = [-18, ...coming.filter(({ y }) => y > lowest - 10).map(({ x }) => x).sort((a, b) => a - b), WIDTH + 18];
+      const index = edges.slice(1).map((x, j) => x - edges[j]!).reduce((best, size, j, all) => (size > all[best]! ? j : best), 0);
+      const way = coming.length ? (edges[index]! + edges[index + 1]!) / 2 - ship.x : 0;
+      walls += world.step(1 / 60, { ...idle, moveX: Math.max(-1, Math.min(1, way / 4.5)) }).filter(({ type }) => type === 'strike').length;
+      if (world.bullets.some(({ x, y, radius }) => Math.hypot(x - ship.x, y - ship.y) < radius + SHIP_RADIUS)) hits++;
+    }
+    assert.ok(walls > 15, `${walls} walls`);
+    assert.equal(hits, 0, `hit for ${hits} steps on ${difficulty}`);
+  }
+});
+
 test('a burning rock only hurts where it lands, and after its warning', () => {
   const world = atBoss(4);
   world.boss!.nextAttack = 99;
@@ -651,7 +678,7 @@ test('tanks drive slowly over the map, and never into the water or a building', 
     let count = 0;
     for (let distance = 0; distance < 1200; distance += 15) {
       // A super heavy tank always starts in the middle of the free space, and needs more of it.
-      for (const aside of [-20, 0, 20, ...(level >= 2 ? [undefined] : [])]) {
+      for (const aside of [-20, 0, 20, undefined]) {
         const world = newWorld({ level });
         world.distance = distance;
         const tank = enemyAt(groundX(theme, -40 - distance) + (RAILS[theme] ? 0 : aside ?? 0), -40, { kind: aside === undefined ? 'tank' : 'ground' });
@@ -672,12 +699,21 @@ test('tanks drive slowly over the map, and never into the water or a building', 
   });
 });
 
-test('super heavy tanks come from mission 3 on, and more of them later', () => {
-  const counts = LEVELS.map(({ waves }) => waves.reduce((sum, { kind, count, tanks = [] }) => {
-    assert.ok(!tanks.length || kind === 'ground');
-    return sum + tanks.filter((index) => index < count).length;
-  }, 0));
-  assert.deepEqual(counts, [0, 0, 1, 2, 2, 2, 3, 3, 4, 4]);
+test('super heavy tanks come from mission 3 on, on hard in every mission, and more of them later', () => {
+  for (const { waves } of LEVELS) for (const { kind, tanks, hardTanks } of waves) assert.ok(kind === 'ground' || !(tanks || hardTanks));
+  const counts = (difficulty: Start['difficulty']): number[] => LEVELS.map((_, level) => {
+    const world = newWorld({ level, difficulty });
+    const tanks = new Set<Enemy>();
+    while (world.state === 'flying') {
+      world.safe = 9;
+      world.step(0.05, idle);
+      for (const enemy of world.enemies) if (enemy.kind === 'tank') tanks.add(enemy);
+    }
+    return tanks.size;
+  });
+  assert.deepEqual(counts('easy'), [0, 0, 1, 2, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(counts('medium'), [0, 0, 1, 2, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(counts('hard'), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4]);
 });
 
 test('a super heavy tank fires two shells side by side, that no shield stops', () => {
