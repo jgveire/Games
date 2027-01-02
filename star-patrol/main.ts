@@ -102,6 +102,7 @@ function resize(): void {
   picture.draw(world, 0);
 }
 
+  fitTitle();
 // ---- Running ----
 
 function run(time: number): void {
@@ -249,10 +250,26 @@ function showPanel(isBest = false): void {
   panel.hidden = false;
   find('#content').scrollTop = 0;
   if (!isLevels) (goButton.hidden ? allLevelsButton : goButton).focus({ preventScroll: true });
+  fitTitle();
 }
 
 /** A button with a small picture of the landscape. */
 function createLevel(level: number): void {
+/** Makes a long title smaller so it stays on one line, unless it would get too small to read well. */
+function fitTitle(): void {
+  if (panel.hidden) return;
+  const title = find('#title');
+  title.style.fontSize = '';
+  title.style.whiteSpace = 'nowrap';
+  const { fontSize, paddingLeft } = getComputedStyle(title);
+  const text = document.createRange();
+  text.selectNodeContents(title);
+  const space = title.clientWidth - 2 * parseFloat(paddingLeft);
+  const { width } = text.getBoundingClientRect();
+  title.style.whiteSpace = '';
+  if (width > space) title.style.fontSize = `max(0.9rem, ${(parseFloat(fontSize) * space) / width - 0.1}px)`;
+}
+
   const { theme } = LEVELS[level]!;
   const button = document.createElement('button');
   button.type = 'button';

@@ -16,6 +16,10 @@
   --yellow: #ffc42b;
   /* Two corners cut off, like an armor plate. */
   --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  /* A line of 3px just inside that plate: the outer edge and then the inner edge. */
+  --cut-line: polygon(evenodd,
+    12.8px 2px, calc(100% - 2px) 2px, calc(100% - 2px) calc(100% - 12.8px), calc(100% - 12.8px) calc(100% - 2px), 2px calc(100% - 2px), 2px 12.8px, 12.8px 2px,
+    14.1px 5px, calc(100% - 5px) 5px, calc(100% - 5px) calc(100% - 14.1px), calc(100% - 14.1px) calc(100% - 5px), 5px calc(100% - 5px), 5px 14.1px, 14.1px 5px);
 }
 
 body {
@@ -125,6 +129,13 @@ header > .round {
   text-align: center;
 }
 
+/* The mission overview fills the screen, but its title stays below the buttons at the top. */
+#panel:has(#quit:not([hidden])) {
+  --top: calc(max(16px, env(safe-area-inset-top)) + 72px);
+  inset: var(--top) 0 40px;
+  max-height: calc(100dvh - var(--top) - 40px);
+}
+
 /* Only this part scrolls, so the title and the buttons always stay in view. */
 #content { display: grid; gap: 16px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5d86ee transparent; }
 #panel h1,
@@ -138,21 +149,41 @@ dialog {
   border-radius: 0;
   background: repeating-linear-gradient(rgb(255 255 255 / 0.035) 0 1px, transparent 1px 4px) padding-box, var(--surface) padding-box;
 }
-dialog form { gap: 20px; padding: 10px; }
+/* Only the form scrolls, because the title sticks out of the dialog. */
+dialog { overflow: visible; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog form { gap: 20px; min-height: 0; padding: 10px; overflow-y: auto; }
 
+/* A white name plate with a dark edge; the plate itself lies 3px inside that edge. */
 h1,
 dialog h2 {
-  padding: 7px 20px 9px;
-  background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 5px), #1a3590 calc(100% - 5px));
-  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
-  font-size: 1.3rem;
+  position: relative;
+  isolation: isolate;
+  padding: 10px 12px 13px;
+  background: var(--ink);
+  clip-path: var(--cut);
+  color: var(--ink);
+  font-size: 1.35rem;
   font-style: italic;
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.04em;
   text-align: center;
   text-transform: uppercase;
+  text-wrap: balance;
 }
+h1::before,
+dialog h2::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  background: linear-gradient(white 3px, var(--armor) 3px calc(100% - 5px), #98a4bf calc(100% - 5px));
+  clip-path: polygon(10.2px 0, 100% 0, 100% calc(100% - 10.2px), calc(100% - 10.2px) 100%, 0 100%, 0 10.2px);
+}
+/* Lies over the top edge of the frame, equally wide in the panel and the dialogs. */
+#title { align-self: center; width: 88%; margin-top: -46px; }
+dialog h2 { flex: none; align-self: center; width: calc((100% - 20px) * 0.88); margin: -36px 0 6px; }
 #new-best { color: var(--yellow); font-weight: 600; }
 
 #target,
@@ -221,7 +252,7 @@ body:not(.touch) .touch { display: none; }
   #panel.briefing { max-height: calc(100dvh - 90px); gap: 10px; }
   #panel.briefing #content { gap: 10px; }
   #panel.briefing { padding: 4px; }
-  #panel.briefing h1 { font-size: 1.05rem; }
+  #panel.briefing h1 { margin-top: -40px; }
   #panel.briefing #buttons { gap: 8px; }
   #panel.briefing #buttons > * { min-height: 44px; }
   #target canvas { height: 60px; }
@@ -244,7 +275,6 @@ legend { margin-bottom: 8px; padding: 0; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .choices span { display: grid; place-items: center; min-height: 44px; color: var(--text-soft); font-size: min(1rem, 4.4vw); }
 .choices input:checked + span { background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 5px), #1a3590 calc(100% - 5px)); clip-path: var(--cut); color: white; font-weight: 700; }
-.choices input:focus-visible + span { outline: 2px solid white; outline-offset: -4px; }
 
 /* Only moves with transform, so it goes on while the landscape is being painted. */
 #loading {
@@ -280,11 +310,36 @@ legend { margin-bottom: 8px; padding: 0; }
 body:has(#loading:not([hidden])) header { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #loading::before, #loading-ship { animation: none; } }
 
-/* An outline around a cut plate would be cut off too. */
+/* A normal outline is always a rectangle, so the cut corners get a line of their own.
+   The transparent outline still shows up in the high contrast mode of Windows. */
+header > .round,
+#levels button,
+#buttons > *,
+.done { position: relative; }
 header > .round:focus-visible,
 #levels button:focus-visible,
 #buttons > :focus-visible,
-dialog :focus-visible { outline: 3px solid white; outline-offset: -5px; }
-#buttons #go:focus-visible,
-#levels button:focus-visible,
-.done:focus-visible { outline-color: var(--ink); }
+.done:focus-visible,
+.choices input:focus-visible + span { outline: 3px solid transparent; outline-offset: -5px; }
+header > .round:focus-visible::after,
+#levels button:focus-visible::after,
+#buttons > :focus-visible::after,
+.done:focus-visible::after,
+.choices input:focus-visible + span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: white;
+  clip-path: var(--cut-line);
+  pointer-events: none;
+}
+header > .round:focus-visible::after {
+  clip-path: polygon(evenodd,
+    10.8px 2px, calc(100% - 10.8px) 2px, calc(100% - 2px) 10.8px, calc(100% - 2px) calc(100% - 10.8px), calc(100% - 10.8px) calc(100% - 2px), 10.8px calc(100% - 2px), 2px calc(100% - 10.8px), 2px 10.8px, 10.8px 2px,
+    12.1px 5px, calc(100% - 12.1px) 5px, calc(100% - 5px) 12.1px, calc(100% - 5px) calc(100% - 12.1px), calc(100% - 12.1px) calc(100% - 5px), 12.1px calc(100% - 5px), 5px calc(100% - 12.1px), 5px 12.1px, 12.1px 5px);
+}
+#levels button:focus-visible::after,
+#buttons #go:focus-visible::after,
+#buttons #go[hidden] + #all-levels:focus-visible::after,
+#buttons #quit:focus-visible::after,
+.done:focus-visible::after { background: var(--ink); }
