@@ -1577,19 +1577,22 @@ function drawMissile(context: Context): void {
 
 // ---- Pick-ups ----
 
-const PICKUPS: Record<PickupKind, { color: string; sign: string; isFilled?: boolean }> = {
+const PICKUPS: Record<PickupKind, { color: string; sign: string; isFilled?: boolean; size?: number }> = {
   power: { color: '#f58a1f', sign: 'M-5 1 0-5 5 1M-5 6 0 0 5 6' },
   missiles: { color: '#16a35c', sign: 'M0-10.4C1.1-8.8 1.5-7.6 1.5-6.2V2.3L4.8 5.3V7.4H1.5L1.9 8.8H-1.9L-1.5 7.4H-4.8V5.3L-1.5 2.3V-6.2C-1.5-7.6-1.1-8.8 0-10.4z', isFilled: true },
-  laser: { color: '#8a3fe0', sign: 'M0-3.5V9M0-9.5V-8.5M-6.5-3.5H-5M5-3.5H6.5M-4.8-8.3-4-7.5M4.8-8.3 4-7.5M-4.8 1.3-4 .5M4.8 1.3 4 .5' },
+  laser: { color: '#8a3fe0', size: 0.82, sign: 'M0-3.5V9M0-9.5V-8.5M-6.5-3.5H-5M5-3.5H6.5M-4.8-8.3-4-7.5M4.8-8.3 4-7.5M-4.8 1.3-4 .5M4.8 1.3 4 .5' },
+  wave: { color: '#7fc41c', sign: 'M-2.7 6.7C-7 3 1.6 0-2.7-3.1-4.1-4.5-3.4-5.9-2.7-6.8M2.7 6.7C-1.6 3 7 0 2.7-3.1 1.3-4.5 2-5.9 2.7-6.8' },
+  pulse: { color: '#e8b400', size: 0.74, sign: 'M-7.9 1.3-10.7.2M-4.8-2.5-6.4-5M0-4V-7M4.8-2.5 6.4-5M7.9 1.3 10.7.2M0 4V4.1' },
   shield: { color: '#2f7df0', sign: 'M0-7 6-4V0C6 4 3 6 0 8-3 6-6 4-6 0V-4z' },
 };
 
 const drawPickup = (kind: PickupKind) => (context: Context): void => {
-  const { color, sign, isFilled } = PICKUPS[kind];
+  const { color, sign, isFilled, size: signSize = 1 } = PICKUPS[kind];
   const hexagon = (size: number): Path2D => shape([[0, -size], [size * 0.87, -size / 2], [size * 0.87, size / 2], [0, size], [-size * 0.87, size / 2], [-size * 0.87, -size / 2]]);
   shine(context, hexagon(16), color, 2);
   armor(context, hexagon(16.5), WHITE, 2, 1.3);
   armor(context, hexagon(12.5), color, 2, 1.1);
+  context.scale(signSize, signSize);
   context.lineCap = 'round';
   context.lineJoin = 'round';
   for (const [width, ink] of [[isFilled ? 1.7 : 4.4, INK], [isFilled ? 0.4 : 2.3, 'white']] as const) {
@@ -1776,6 +1779,8 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
       shield: createPickup('shield', scale),
       missiles: createPickup('missiles', scale),
       laser: createPickup('laser', scale),
+      wave: createPickup('wave', scale),
+      pulse: createPickup('pulse', scale),
     },
     missile: create(16, 26, scale, drawMissile),
     bullet: bullet(scale),

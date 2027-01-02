@@ -41,6 +41,8 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   missile: [boom(1700, 0.3, 0.5)],
   // Long enough to become one sound while it is on.
   zap: [...notes([165], 0, 0.17, 0.5), boom(2600, 0.16, 0.16)],
+  wave: [...notes([294], 0, 0.17, 0.3), ...notes([300], 0, 0.17, 0.3)],
+  pulse: [...notes([740, 494, 330], 0.035, 0.1, 0.4), boom(1800, 0.18, 0.3)],
   missileHit: [boom(800, 0.3, 1.1)],
   pickup: notes([523, 659, 784], 0.07, 0.15),
   shieldLost: notes([600, 300], 0.08, 0.2),
@@ -68,7 +70,6 @@ const backLink = find<HTMLAnchorElement>('header a');
 const helpButton = find<HTMLButtonElement>('#open-help');
 const helpDialog = find<HTMLDialogElement>('#help');
 const settingsButton = find<HTMLButtonElement>('#open-settings');
-const muteButton = find<HTMLButtonElement>('#mute');
 const message = find('#message');
 const bossBar = find('#boss');
 const difficultyChoices = find('#difficulty');
@@ -296,7 +297,7 @@ async function load(): Promise<void> {
   const loading = find('#loading');
   const progress = find('#progress');
   find('#loading-ship').append(createShip(MAX_POWER, 4).image);
-  for (const kind of ['missiles', 'laser'] as const) find(`#${kind}`).prepend(createPickup(kind, 3).image);
+  for (const kind of ['missiles', 'laser', 'wave', 'pulse'] as const) find(`#${kind}`).prepend(createPickup(kind, 3).image);
   const steps = [
     ...LEVELS.map((_, level) => () => createLevel(level)),
     showPickups,
@@ -366,9 +367,10 @@ function showLives(): void {
   lives.replaceChildren(...Array.from({ length: world.lives }, () => createShip(1, 1.5).white));
 }
 
-/** How long the missiles or the laser last, as a bar that gets shorter. */
+/** How long the missiles or a laser last, as a bar that gets shorter. */
 function showWeapon(): void {
-  const times = { missiles: world.missileTime / MISSILE_SECONDS, laser: world.laserTime / LASER_SECONDS };
+  const times = { missiles: world.missileTime / MISSILE_SECONDS, laser: 0, wave: 0, pulse: 0 };
+  times[world.laserKind] = world.laserTime / LASER_SECONDS;
   const now = Object.values(times).map((part) => part.toFixed(3)).join();
   if (now === shownWeapon) return;
   shownWeapon = now;
@@ -403,7 +405,7 @@ function showStatus(): void {
   bossBar.hidden = !boss || !isFlying;
   if (boss) (bossBar.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, boss.health / boss.maxHealth)})`;
   // While flying there is no time to read, so then the pause button has its place.
-  helpButton.hidden = state !== 'levels' && state !== 'paused';
+  helpButton.hidden = state !== 'levels';
   pauseButton.hidden = !isFlying || state === 'paused';
   pauseButton.disabled = state !== 'playing';
   settingsButton.hidden = state !== 'levels';
@@ -474,10 +476,10 @@ backLink.addEventListener('click', (event) => {
   showLevels();
 });
 pauseButton.addEventListener('click', pause);
-muteButton.addEventListener('click', () => {
-  setMuted(!isMuted());
-  muteButton.ariaPressed = String(isMuted());
-  muteButton.blur();
+find('#sound').addEventListener('change', (event) => {
+  setMuted((event.target as HTMLInputElement).value === 'off');
+  unlockSound();
+  play(SOUNDS.pickup);
 });
 difficultyChoices.addEventListener('change', (event) => {
   difficulty = (event.target as HTMLInputElement).value as Difficulty;
@@ -500,6 +502,6 @@ for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unl
 translatePage(language, texts.labels);
 document.title = texts.labels.title;
 find<HTMLInputElement>(`#difficulty [value=${difficulty}]`).checked = true;
-muteButton.ariaPressed = String(isMuted());
+find<HTMLInputElement>(`#sound [value=${isMuted() ? 'off' : 'on'}]`).checked = true;
 setTouch(matchMedia('(pointer: coarse)').matches);
 void load();

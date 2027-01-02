@@ -25,6 +25,8 @@ export interface Enemy extends Place {
   flash: number;
 }
 export interface Shot extends Place { vx: number; vy: number }
+/** Goes through everything, so it remembers what it has already hit. */
+export interface Pulse extends Shot { hits: Set<Enemy | Boss | Cannon | number> }
 /** Flies towards an enemy by itself; angle 0 is up. */
 export interface Missile extends Place { angle: number; speed: number; time: number }
 export interface Bullet extends Shot {
@@ -85,7 +87,7 @@ export interface Controls {
 
 /** What happened, for the sounds and effects. */
 export type GameEvent =
-  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'zap' | 'charge' | 'shell' }
+  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'zap' | 'wave' | 'pulse' | 'charge' | 'shell' }
   | { type: 'cannonDown' | 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
@@ -184,10 +186,18 @@ const MISSILE = {
   /** How fast it turns, and how long it keeps looking for an enemy. */
   turn: 4.5, steers: 1.8,
 };
-/** How long you have the laser after picking it up. */
+/** How long you have a laser after picking it up. */
 export const LASER_SECONDS = 8;
-/** Goes through everything, about twice as strong as the best guns. */
-export const LASER = { interval: 0.12, damage: 7.2, halfWidth: 9, nose: 24 };
+type BeamKind = 'laser' | 'wave';
+export type LaserKind = BeamKind | 'pulse';
+/** Lasers go through everything. The narrow one is about twice as strong as the best guns, the wide waves about as strong. */
+export const LASER = { interval: 0.12, nose: 24 };
+export const LASERS: Record<BeamKind, { damage: number; halfWidth: number }> = {
+  laser: { damage: 7.2, halfWidth: 9 },
+  wave: { damage: 3.6, halfWidth: 30 },
+};
+/** A fan of bullets that go through everything. Close by several hit the same enemy, far away only one. */
+export const PULSE = { interval: 0.5, count: 13, halfAngle: 1.4, speed: 480, damage: 9 };
 const BULLET_SPEED = 180;
 const KEY_SPEED = 270;
 const SAFE_SECONDS = 2.5;
@@ -222,6 +232,9 @@ export function along(points: readonly Point[], part: number): Point {
 
 /** The firepower for somebody who starts at this level instead of playing on. */
 export const startPower = (level: number): number => Math.min(4, 1 + Math.ceil(level / 3));
+
+/** The ship in the overview grows with the finished missions: the one for the next mission, and the biggest after the last. */
+export const shipAfter = (finished: number): number => finished < LEVELS.length ? startPower(finished) : MAX_POWER;
 
 /** How far the boss is above the ground, from 0 to 1. */
 export function bossUp({ dive }: Boss): number {
@@ -267,11 +280,13 @@ export class World {
   ship = { x: WIDTH / 2, y: 660, tilt: 0 };
   enemies: Enemy[] = [];
   shots: Shot[] = [];
+  pulses: Pulse[] = [];
   missiles: Missile[] = [];
   /** Seconds left of having missiles. */
   missileTime = 0;
-  /** Seconds left of having the laser; never together with missiles. */
+  /** Seconds left of having a laser; never together with missiles. */
   laserTime = 0;
+  laserKind: LaserKind = 'laser';
   isLaserOn = false;
   bullets: Bullet[] = [];
   pickups: Pickup[] = [];
@@ -300,6 +315,7 @@ export class World {
   private reload = 0;
   private missileReload = 0;
   private laserReload = 0;
+  private isPulseShifted = false;
   private stateTime = 0;
 
   constructor({ level, difficulty, power = startPower(level), random = Math.random }: Start) {
@@ -359,6 +375,7 @@ export class World {
     }
     this.bullets = this.bullets.filter(({ x, y }) => x > -20 && x < WIDTH + 20 && y > -40 && y < this.height + 20);
     this.shots = this.shots.filter((shot) => shot.y > -20 && !this.hitSomething(shot));
+    this.movePulses(dt);
     this.missiles = this.missiles.filter((missile) => this.moveMissile(missile, dt));
     this.checkShip();
   }
@@ -415,6 +432,10 @@ export class World {
     this.isLaserOn = isFiring && this.laserTime > 0 && this.state !== 'won';
     if (this.state !== 'warning' && this.state !== 'won') this.laserTime = Math.max(0, this.laserTime - dt);
     if (!this.isLaserOn) return;
+    if (this.laserKind === 'pulse') {
+      if (!this.laserReload) this.firePulse();
+      return;
+    }
     // The heavy shells of the cannon go through it.
     this.bullets = this.bullets.filter((bullet) => {
       if (bullet.look === 'shell' || !this.isInLaser(bullet, bullet.radius, bullet.radius)) return true;
@@ -423,17 +444,69 @@ export class World {
     });
     if (this.laserReload) return;
     this.laserReload = LASER.interval;
-    this.events.push({ type: 'zap' });
+    this.events.push({ type: this.laserKind === 'wave' ? 'wave' : 'zap' });
     this.burn();
   }
 
+  private firePulse(): void {
+    this.laserReload = PULSE.interval;
+    const { x, y } = this.ship;
+    const gap = (PULSE.halfAngle * 2) / (PULSE.count - 1);
+    // Every other pulse goes through the gaps of the one before.
+    this.isPulseShifted = !this.isPulseShifted;
+    const shift = this.isPulseShifted ? 0 : gap / 2;
+    for (let i = 0; i < PULSE.count; i++) {
+      const turn = i * gap - PULSE.halfAngle + shift;
+      const [across, up] = [Math.sin(turn), Math.cos(turn)];
+      this.pulses.push({ x: x + across * 20, y: y - 6 - up * 20, vx: across * PULSE.speed, vy: -up * PULSE.speed, hits: new Set() });
+    }
+    this.events.push({ type: 'pulse' });
+  }
+
+  private movePulses(dt: number): void {
+    for (const pulse of this.pulses) {
+      pulse.x += pulse.vx * dt;
+      pulse.y += pulse.vy * dt;
+      this.hitWithPulse(pulse);
+    }
+    this.pulses = this.pulses.filter(({ x, y }) => x > -20 && x < WIDTH + 20 && y > -20);
+  }
+
+  /** Hurts everything at this place, but each thing only once. */
+  private hitWithPulse(pulse: Pulse): void {
+    const { boss, cannon } = this;
+    const { damage } = PULSE;
+    const isNew = (thing: Enemy | Boss | Cannon | number): boolean => {
+      if (pulse.hits.has(thing)) return false;
+      pulse.hits.add(thing);
+      this.events.push({ type: 'spark', x: pulse.x, y: pulse.y });
+      return true;
+    };
+    for (const enemy of [...this.enemies]) if (isInside(pulse, enemy, ENEMIES[enemy.kind]) && isNew(enemy)) this.damage(enemy, damage);
+    if (cannon && this.isCannonOn && cannon.y > 0 && Math.hypot(pulse.x - cannon.x, pulse.y - cannon.y) < CANNON.size && isNew(cannon)) this.damageCannon(cannon, damage);
+    if (!boss || this.state !== 'boss') return;
+    const isProtected = hasBubble(boss);
+    const size = GUARDS[boss.kind]?.size ?? 0;
+    guardsAround(boss).forEach((guard, index) => {
+      if (guard.health > 0 && Math.hypot(guard.x - pulse.x, guard.y - pulse.y) < size && isNew(index)) this.hitGuard(boss, guard, damage);
+    });
+    if (isProtected) {
+      if (Math.hypot(pulse.x - boss.x, pulse.y - boss.y) < BUBBLE_SIZE) boss.bubbleHit = 0.12;
+    } else if (bossUp(boss) > OUT_OF_REACH && isInside(pulse, boss, BOSSES[boss.kind]) && isNew(boss)) this.damageBoss(boss, damage);
+  }
+
+  private get beam(): { damage: number; halfWidth: number } {
+    return LASERS[this.laserKind === 'wave' ? 'wave' : 'laser'];
+  }
+
   private isInLaser({ x, y }: Place, width: number, height: number): boolean {
-    return Math.abs(x - this.ship.x) < width + LASER.halfWidth && y + height > 0 && y < this.ship.y - LASER.nose;
+    return Math.abs(x - this.ship.x) < width + this.beam.halfWidth && y + height > 0 && y < this.ship.y - LASER.nose;
   }
 
   /** Hurts everything in the laser at once. */
   private burn(): void {
     const { boss, cannon, ship } = this;
+    const { damage } = this.beam;
     const spark = (place: Place, width: number, height: number): void => {
       this.events.push({ type: 'spark', x: Math.max(place.x - width, Math.min(place.x + width, ship.x)), y: place.y + height * 0.5 });
     };
@@ -441,22 +514,22 @@ export class World {
       const { width, height } = ENEMIES[enemy.kind];
       if (!this.isInLaser(enemy, width, height)) continue;
       spark(enemy, width, height);
-      this.damage(enemy, LASER.damage);
+      this.damage(enemy, damage);
     }
     if (cannon && this.isCannonOn && this.isInLaser(cannon, CANNON.size, CANNON.size)) {
       spark(cannon, CANNON.size, CANNON.size);
-      this.damageCannon(cannon, LASER.damage);
+      this.damageCannon(cannon, damage);
     }
     if (!boss || this.state !== 'boss') return;
     const isProtected = hasBubble(boss);
     const size = GUARDS[boss.kind]?.size ?? 0;
-    for (const guard of guardsAround(boss)) if (guard.health > 0 && this.isInLaser(guard, size, size)) this.hitGuard(boss, guard, LASER.damage);
+    for (const guard of guardsAround(boss)) if (guard.health > 0 && this.isInLaser(guard, size, size)) this.hitGuard(boss, guard, damage);
     const { width, height } = BOSSES[boss.kind];
     if (isProtected) {
       if (this.isInLaser(boss, BUBBLE_SIZE, BUBBLE_SIZE)) boss.bubbleHit = LASER.interval;
     } else if (bossUp(boss) > OUT_OF_REACH && this.isInLaser(boss, width, height)) {
       spark(boss, width, height);
-      this.damageBoss(boss, LASER.damage);
+      this.damageBoss(boss, damage);
     }
   }
 
@@ -732,11 +805,13 @@ export class World {
     const isFull = kind === 'power' ? this.power === MAX_POWER : kind === 'shield' && this.hasShield;
     if (isFull) this.score += 500;
     else if (kind === 'power') this.power++;
-    else if (kind === 'missiles' || kind === 'laser') {
+    else if (kind === 'shield') this.hasShield = true;
+    else {
       // One special weapon at a time: the newest.
       this.missileTime = kind === 'missiles' ? MISSILE_SECONDS : 0;
-      this.laserTime = kind === 'laser' ? LASER_SECONDS : 0;
-    } else this.hasShield = true;
+      this.laserTime = kind === 'missiles' ? 0 : LASER_SECONDS;
+      if (kind !== 'missiles') this.laserKind = kind;
+    }
     this.events.push({ type: 'pickup', x, y, kind });
   }
 

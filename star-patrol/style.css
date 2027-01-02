@@ -52,12 +52,8 @@ header > .round {
 }
 @media (hover: hover) { header > .round:hover { background: rgb(43 87 214 / 0.8); } }
 
-#mute[aria-pressed="true"] .sound-on,
-#mute[aria-pressed="false"] .sound-off { display: none; }
-
 #score {
   flex: 1;
-  padding-left: 52px;
   font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -107,6 +103,8 @@ header > .round {
 .weapon b { width: 70px; height: 9px; padding: 2px; border-radius: 2px; background: rgb(8 12 24 / 0.7); transform: skewX(-14deg); }
 .weapon i { display: block; height: 100%; background: #3ddc84; transform-origin: left; }
 #laser i { background: #b06bff; }
+#wave i { background: #a5e635; }
+#pulse i { background: #ffe03d; }
 .weapon.ending { animation: blink 0.25s infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .weapon.ending { animation: none; } }
 #power { display: flex; align-items: end; gap: 3px; margin-bottom: 8px; }
@@ -357,8 +355,16 @@ kbd { flex: none; min-width: 74px; padding: 2px 8px; border: 2px solid #5d86ee; 
 /* A radar that turns around until a mission has been chosen. */
 .searching { background: repeating-radial-gradient(circle, transparent 0 24px, rgb(90 200 255 / 0.3) 24px 25px), radial-gradient(circle, #154468, #081226 72%); }
 .searching::after { content: ""; position: absolute; width: 490px; height: 490px; background: conic-gradient(transparent 72%, rgb(90 200 255 / 0.5)); animation: turn 3.5s linear infinite; }
-@keyframes turn { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .searching::after { animation: none; } }
+/* In small steps, because Safari may see no difference between no turn and a whole turn. */
+@keyframes turn {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(90deg); }
+  50% { transform: rotate(180deg); }
+  75% { transform: rotate(270deg); }
+  100% { transform: rotate(360deg); }
+}
+/* Slow instead of still: a radar that stands still looks broken. */
+@media (prefers-reduced-motion: reduce) { .searching::after { animation-duration: 9s; } }
 
 /* The bars and the lives have a place of their own there. */
 #power-icon,

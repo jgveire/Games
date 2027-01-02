@@ -5,7 +5,7 @@ import type { Picture } from './draw.ts';
 import { loadResults } from './progress.ts';
 import { createPickup, createShip } from './sprites.ts';
 import type { TEXTS } from './texts.ts';
-import { MAX_POWER } from './world.ts';
+import { shipAfter } from './world.ts';
 import type { Difficulty, World } from './world.ts';
 
 /** Smaller than this, and there is only the hull beside the field. */
@@ -45,7 +45,9 @@ export class Cockpit {
   show(world: World | undefined, difficulty: Difficulty): void {
     if (!this.isOpen) return;
     const { texts } = this;
-    const power = world?.power ?? MAX_POWER;
+    const best = `${world?.level} ${difficulty}`;
+    const results = world && best === this.shownBest ? undefined : loadResults(difficulty);
+    const power = world?.power ?? shipAfter(results!.filter(({ stars }) => stars).length);
     if (power !== this.shownPower) {
       this.shownPower = power;
       find('#ship-picture').replaceChildren(createShip(power, 4).image);
@@ -53,9 +55,6 @@ export class Cockpit {
     find('#ship-status').hidden = !world;
     find('#shield-icon').classList.toggle('off', !world?.hasShield);
     this.showTarget(world);
-
-    const best = `${world?.level} ${difficulty}`;
-    const results = world && best === this.shownBest ? undefined : loadResults(difficulty);
     if (world) find('#side-score').textContent = String(world.score);
     if (!results) return;
     this.shownBest = best;

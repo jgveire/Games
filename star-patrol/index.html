@@ -51,13 +51,6 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </a>
     <p id="score"></p>
-    <button id="mute" class="round" type="button" aria-label="Mute sound" data-label="mute" aria-pressed="false">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
-        <path class="sound-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
-        <path class="sound-off" d="M16 9.5l5 5M21 9.5l-5 5"/>
-      </svg>
-    </button>
     <button id="pause" class="round" type="button" aria-label="Pause" data-label="pause">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
     </button>
@@ -75,6 +68,8 @@
     <div id="status">
       <div id="missiles" class="weapon" role="img" aria-label="Missiles" data-label="missiles" hidden><b><i></i></b></div>
       <div id="laser" class="weapon" role="img" aria-label="Laser" data-label="laser" hidden><b><i></i></b></div>
+      <div id="wave" class="weapon" role="img" aria-label="Wave laser" data-label="wave" hidden><b><i></i></b></div>
+      <div id="pulse" class="weapon" role="img" aria-label="Pulse laser" data-label="pulse" hidden><b><i></i></b></div>
       <span id="power-icon" aria-hidden="true"></span>
       <div id="power" role="img"></div>
       <span id="shield-icon" role="img" aria-label="Shield" data-label="shield"></span>
@@ -113,6 +108,8 @@
         <li data-pickup="shield"><span data-text="shield"></span></li>
         <li data-pickup="missiles"><span data-text="missiles"></span></li>
         <li data-pickup="laser"><span data-text="laser"></span></li>
+        <li data-pickup="wave"><span data-text="wave"></span></li>
+        <li data-pickup="pulse"><span data-text="pulse"></span></li>
       </ul>
       <button class="done" data-text="understood">Okay, I understand</button>
     </form>
@@ -127,6 +124,13 @@
           <label><input type="radio" name="difficulty" value="easy"><span data-text="easy">Easy</span></label>
           <label><input type="radio" name="difficulty" value="medium"><span data-text="medium">Medium</span></label>
           <label><input type="radio" name="difficulty" value="hard"><span data-text="hard">Hard</span></label>
+        </div>
+      </fieldset>
+      <fieldset id="sound">
+        <legend data-text="sound">Sound</legend>
+        <div class="choices">
+          <label><input type="radio" name="sound" value="on"><span data-text="on">On</span></label>
+          <label><input type="radio" name="sound" value="off"><span data-text="off">Off</span></label>
         </div>
       </fieldset>
       <button class="done" data-text="done">Done</button>

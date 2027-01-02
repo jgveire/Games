@@ -1,7 +1,7 @@
 // What happens in each level. Positions along a path are parts of the screen: 0,0 is the top left and 1,1 the bottom right.
 
 export type Kind = 'light' | 'medium' | 'heavy' | 'ground' | 'rock';
-export type PickupKind = 'power' | 'shield' | 'missiles' | 'laser';
+export type PickupKind = 'power' | 'shield' | 'missiles' | 'laser' | 'wave' | 'pulse';
 export type Theme = 'earth' | 'ocean' | 'desert' | 'arctic' | 'volcano' | 'orbit' | 'asteroids' | 'moon' | 'jungle' | 'mothership';
 export type BossKind = 'bomber' | 'kraken' | 'worm' | 'fortress' | 'dragon' | 'station' | 'giant' | 'spider' | 'queen' | 'core';
 export type Point = readonly [x: number, y: number];
@@ -354,7 +354,7 @@ const ASTEROIDS: Level = {
     { at: 12, kind: 'rock', path: 'drift', count: 7, gap: 0.8, scatter: true },
     { at: 17, kind: 'medium', path: 'hover', count: 1 },
     { at: 17.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
-    { at: 22, kind: 'light', path: 'snake', count: 9, gap: 0.32, drop: 'missiles' },
+    { at: 22, kind: 'light', path: 'snake', count: 9, gap: 0.32, drop: 'wave' },
     { at: 27, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
     { at: 31, kind: 'rock', path: 'drift', count: 8, gap: 0.7, scatter: true },
     { at: 33, kind: 'light', path: 'swoop', count: 7, gap: 0.32 },
@@ -385,7 +385,7 @@ const MOON: Level = {
     { at: 10, kind: 'ground', path: 'ground', count: 4, gap: 1.5 },
     { at: 12, kind: 'medium', path: 'hover', count: 1 },
     { at: 12.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
-    { at: 17, kind: 'light', path: 'slide', count: 9, gap: 0.3, drop: 'missiles' },
+    { at: 17, kind: 'light', path: 'slide', count: 9, gap: 0.3, drop: 'wave' },
     { at: 22, kind: 'medium', path: 'snake', count: 4, gap: 0.9, drop: 'power' },
     { at: 27, kind: 'heavy', path: 'hoverMiddle', count: 1 },
     { at: 29, kind: 'light', path: 'cross', count: 7, gap: 0.3 },
@@ -416,7 +416,7 @@ const JUNGLE: Level = {
     { at: 5, kind: 'light', path: 'zigzag', count: 8, gap: 0.32, mirror: true, drop: 'power' },
     { at: 10, kind: 'medium', path: 'down', count: 3, spread: 115 },
     { at: 12, kind: 'ground', path: 'ground', count: 4, gap: 1.4, drop: 'shield' },
-    { at: 15, kind: 'light', path: 'whirl', count: 11, gap: 0.3, drop: 'missiles' },
+    { at: 15, kind: 'light', path: 'whirl', count: 11, gap: 0.3, drop: 'wave' },
     { at: 21, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
     { at: 25, kind: 'light', path: 'hook', count: 8, gap: 0.28 },
     { at: 27, kind: 'light', path: 'hook', count: 8, gap: 0.28, mirror: true },
@@ -437,7 +437,7 @@ const JUNGLE: Level = {
     { at: 72, kind: 'light', path: 'cross', count: 8, gap: 0.28 },
     { at: 74, kind: 'light', path: 'cross', count: 8, gap: 0.28, mirror: true },
     { at: 77, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'shield' },
-    { at: 81, kind: 'light', path: 'whirl', count: 10, gap: 0.28, drop: 'missiles' },
+    { at: 81, kind: 'light', path: 'whirl', count: 10, gap: 0.28, drop: 'pulse' },
   ],
 };
 
@@ -451,7 +451,7 @@ const MOTHERSHIP: Level = {
     { at: 8, kind: 'ground', path: 'ground', count: 5, gap: 1.3 },
     { at: 10, kind: 'medium', path: 'hover', count: 1 },
     { at: 10.5, kind: 'medium', path: 'hover', count: 1, mirror: true, drop: 'shield' },
-    { at: 14, kind: 'light', path: 'eight', count: 10, gap: 0.28, drop: 'missiles' },
+    { at: 14, kind: 'light', path: 'eight', count: 10, gap: 0.28, drop: 'wave' },
     { at: 19, kind: 'heavy', path: 'hoverMiddle', count: 1, drop: 'power' },
     { at: 22, kind: 'light', path: 'down', count: 5, spread: 72 },
     { at: 25, kind: 'medium', path: 'snake', count: 5, gap: 0.8 },
@@ -473,7 +473,7 @@ const MOTHERSHIP: Level = {
     { at: 74, kind: 'medium', path: 'down', count: 3, spread: 120 },
     { at: 77, kind: 'ground', path: 'ground', count: 4, gap: 1.2 },
     { at: 79, kind: 'light', path: 'swoop', count: 9, gap: 0.27, mirror: true, drop: 'power' },
-    { at: 81, kind: 'light', path: 'swoop', count: 9, gap: 0.27, drop: 'missiles' },
+    { at: 81, kind: 'light', path: 'swoop', count: 9, gap: 0.27, drop: 'pulse' },
   ],
 };
 
