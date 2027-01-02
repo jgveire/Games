@@ -1,12 +1,20 @@
 // The rules of the game. Knows nothing about the page, so it can be tested on its own.
 // The ship is at 0,0 and never moves. The short side of the screen is always 400 units long; y points down.
 
-export type Size = 'large' | 'medium' | 'small';
+export type Size = 'giant' | 'large' | 'medium' | 'small';
+/** Explosive takes its neighbours with it, armored needs more hits, golden drops a booster but flies away. */
+export type RockKind = 'plain' | 'explosive' | 'armored' | 'golden';
 export type BoosterKind = 'rapid' | 'triple' | 'shield';
+export type Theme = 'normal' | 'swarm' | 'raid' | 'giant';
 
 interface Moving { x: number; y: number; vx: number; vy: number }
 export interface Rock extends Moving {
   size: Size;
+  kind: RockKind;
+  /** How many more hits it takes. */
+  hits: number;
+  /** How often it flew past the ship. */
+  passes: number;
   /** How far each corner is from the middle, as a part of the radius. */
   corners: readonly number[];
   angle: number;
@@ -16,48 +24,76 @@ export type Shot = Moving;
 export interface Booster extends Moving { kind: BoosterKind; timeLeft: number }
 export interface Ufo extends Moving { nextShot: number }
 
-/** What the player does. Aiming at an angle (phone) goes before turning (keyboard). */
+/** What the player does. Aiming at an angle (phone, mouse) goes before turning (keyboard). */
 export interface Controls { aim?: number | undefined; turn: number; fire: boolean }
 
 /** What happened, for the sounds and effects. */
 export type GameEvent =
-  | { type: 'shot' | 'ufoShot' | 'bomb' | 'hit' | 'over' | 'shieldLost' | 'wave' }
-  | { type: 'rock'; x: number; y: number; size: Size }
-  | { type: 'ufo'; x: number; y: number }
+  | { type: 'shot' | 'ufoShot' | 'bomb' | 'bombReady' | 'hit' | 'over' | 'shieldLost' | 'wave' }
+  | { type: 'rock'; x: number; y: number; size: Size; points: number; close: boolean }
+  | { type: 'chip' | 'explosion'; x: number; y: number }
+  | { type: 'ufo'; x: number; y: number; points: number }
   | { type: 'booster'; x: number; y: number; kind: BoosterKind };
 
 export const SHIP_RADIUS = 14;
 export const UFO_RADIUS = 15;
 export const BOOSTER_RADIUS = 14;
-export const BOOSTER_SECONDS = 10;
+/** A rock shot within this distance of the ship counts double. */
+const CLOSE_DISTANCE = 100;
+export const EXPLOSION_RADIUS = 105;
 const SHOT_RADIUS = 3;
 const START_LIVES = 3;
 
-export const ROCKS: Record<Size, { radius: number; speed: number; points: number; pieces?: Size }> = {
-  large: { radius: 36, speed: 28, points: 20, pieces: 'medium' },
-  medium: { radius: 21, speed: 40, points: 50, pieces: 'small' },
-  small: { radius: 12, speed: 54, points: 100 },
+export const ROCKS: Record<Size, { radius: number; speed: number; points: number; pieces: readonly Size[] }> = {
+  giant: { radius: 62, speed: 14, points: 1000, pieces: ['large', 'large', 'large'] },
+  large: { radius: 36, speed: 28, points: 20, pieces: ['medium', 'medium'] },
+  medium: { radius: 21, speed: 40, points: 50, pieces: ['small', 'small'] },
+  small: { radius: 12, speed: 54, points: 100, pieces: [] },
 };
+const ARMOR_HITS = 4;
+const GOLDEN_POINTS = 250;
+const GOLDEN_SPEED = 1.6;
 const UFO_POINTS = 200;
+const EXPLOSION_DAMAGE = 4;
+const BOMB_DAMAGE = 10;
 
-const TURN_SPEED = 4.2; // Keyboard, in radians per second.
-const AIM_SPEED = 12; // Phone: almost at once, but still a visible turn.
+// Keyboard, in radians per second. Starts slowly, so a tap is a small correction.
+const TURN_START = 0.8;
+const TURN_SPEED = 4.6;
+const TURN_RAMP_SECONDS = 0.35;
+const AIM_SPEED = 12; // Phone and mouse: almost at once, but still a visible turn.
 const SHOT_SPEED = 430;
 const SHOT_INTERVAL = 0.26;
 const RAPID_INTERVAL = 0.12;
 const TRIPLE_SPREAD = 0.2;
 const SAFE_SECONDS = 2.5;
 const WAVE_PAUSE = 2;
-const ROCK_INTERVAL = 1.4;
-const BOOSTER_CHANCE = 0.12;
+export const BOOSTER_SECONDS = 10;
+const BOOSTER_CHANCE = 0.15;
 const BOOSTER_KINDS: readonly BoosterKind[] = ['rapid', 'triple', 'shield'];
+/** Rocks that break this close to the ship send their pieces sideways. */
+const SPLIT_SAFE_DISTANCE = 100;
 
-const distance = (a: Moving, b: Moving): number => Math.hypot(a.x - b.x, a.y - b.y);
+export const COMBO_SECONDS = 2;
+const COMBO_STEP = 5;
+const MAX_MULTIPLIER = 5;
+/** How many rocks fill the bomb. */
+const BOMB_ROCKS = 40;
+
+interface Coming { size: Size; kind: RockKind }
+
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+const SHIP = { x: 0, y: 0 };
 
 /** Turns from one angle towards another along the shortest way, by at most the given step. */
 export function turnTowards(from: number, to: number, step: number): number {
   const difference = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   return from + Math.max(-step, Math.min(step, difference));
+}
+
+/** Every five waves: two normal ones, a swarm of small rocks, a UFO raid and a giant rock. */
+export function themeOf(wave: number): Theme {
+  return ({ 3: 'swarm', 4: 'raid', 0: 'giant' } as const)[wave % 5] ?? 'normal';
 }
 
 export class World {
@@ -66,14 +102,18 @@ export class World {
   angle = -Math.PI / 2;
   rocks: Rock[] = [];
   shots: Shot[] = [];
-  ufoShots: Shot[] = [];
+  ufoShots: Moving[] = [];
   boosters: Booster[] = [];
-  ufo: Ufo | undefined;
+  ufos: Ufo[] = [];
   score = 0;
   wave = 0;
   lives = START_LIVES;
-  hasBomb = true;
+  /** From 0 to 1; the bomb works when it is full. */
+  charge = 1;
   hasShield = false;
+  /** Hits in a row, and the seconds left for the next one. */
+  chain = 0;
+  comboTime = 0;
   /** Seconds left. */
   rapid = 0;
   triple = 0;
@@ -82,10 +122,14 @@ export class World {
   private readonly random: () => number;
   private events: GameEvent[] = [];
   private reload = 0;
-  private rocksToCome = 0;
+  private turning = 0;
+  private coming: Coming[] = [];
   private nextRock = 0;
+  private rockInterval = 0;
   private nextWave = 0.5;
   private nextUfo = 12;
+  private ufosToCome = 0;
+  private swarmSide = 0;
 
   constructor(random: () => number = Math.random) {
     this.random = random;
@@ -93,6 +137,14 @@ export class World {
 
   get isOver(): boolean {
     return this.lives === 0;
+  }
+
+  get hasBomb(): boolean {
+    return this.charge === 1;
+  }
+
+  get multiplier(): number {
+    return Math.min(1 + Math.floor(this.chain / COMBO_STEP), MAX_MULTIPLIER);
   }
 
   resize(width: number, height: number): void {
@@ -110,16 +162,19 @@ export class World {
     return this.events;
   }
 
-  /** Destroys everything dangerous. Each life has one bomb. */
+  /** Hits everything dangerous. Shooting rocks fills it again, and so does losing a life. */
   useBomb(): GameEvent[] {
     this.events = [];
     if (!this.hasBomb || this.isOver) return this.events;
-    this.hasBomb = false;
+    this.charge = 0;
     this.events.push({ type: 'bomb' });
-    for (const rock of this.rocks) this.scoreRock(rock);
-    this.rocks = [];
+    for (const rock of this.rocks) {
+      rock.hits -= BOMB_DAMAGE;
+      if (rock.hits <= 0) this.scoreRock(rock, false);
+    }
+    this.rocks = this.rocks.filter((rock) => rock.hits > 0);
     this.ufoShots = [];
-    if (this.ufo) this.destroyUfo(this.ufo);
+    for (const ufo of this.ufos) this.destroyUfo(ufo, false);
     return this.events;
   }
 
@@ -127,25 +182,22 @@ export class World {
     this.rapid = Math.max(0, this.rapid - dt);
     this.triple = Math.max(0, this.triple - dt);
     this.safe = Math.max(0, this.safe - dt);
+    this.comboTime = Math.max(0, this.comboTime - dt);
+    if (!this.comboTime) this.chain = 0;
 
-    this.angle = controls.aim === undefined
-      ? this.angle + controls.turn * TURN_SPEED * dt
-      : turnTowards(this.angle, controls.aim, AIM_SPEED * dt);
+    this.turn(dt, controls);
     this.reload = Math.max(0, this.reload - dt);
     if (controls.fire && !this.reload) this.fire();
 
     this.bringRocks(dt);
-    this.moveUfo(dt);
-    const everything = [this.rocks, this.shots, this.ufoShots, this.boosters].flat();
-    for (const thing of everything) {
+    this.bringUfos(dt);
+    this.moveUfos(dt);
+    for (const thing of [this.rocks, this.shots, this.ufoShots, this.boosters].flat()) {
       thing.x += thing.vx * dt;
       thing.y += thing.vy * dt;
     }
-    for (const rock of this.rocks) {
-      rock.angle += rock.spin * dt;
-      // A rock that flew past comes back.
-      if (this.isOutside(rock, ROCKS[rock.size].radius)) this.sendToShip(rock, ROCKS[rock.size].radius);
-    }
+    for (const rock of this.rocks) rock.angle += rock.spin * dt;
+    this.returnRocks();
     this.shots = this.shots.filter((shot) => !this.isOutside(shot, 0));
     this.ufoShots = this.ufoShots.filter((shot) => !this.isOutside(shot, 0));
     for (const booster of this.boosters) booster.timeLeft -= dt;
@@ -155,8 +207,26 @@ export class World {
     this.checkShip();
   }
 
+  private turn(dt: number, { aim, turn }: Controls): void {
+    if (aim !== undefined) {
+      this.turning = 0;
+      this.angle = turnTowards(this.angle, aim, AIM_SPEED * dt);
+      return;
+    }
+    // The other way starts slowly again.
+    if (Math.sign(turn) !== Math.sign(this.turning)) this.turning = 0;
+    if (!turn) return;
+    const speed = TURN_START + (TURN_SPEED - TURN_START) * Math.min(Math.abs(this.turning) / TURN_RAMP_SECONDS, 1);
+    this.angle += turn * speed * dt;
+    this.turning += turn * dt;
+  }
+
   private between(low: number, high: number): number {
     return low + this.random() * (high - low);
+  }
+
+  private side(): number {
+    return this.random() < 0.5 ? -1 : 1;
   }
 
   private isOutside({ x, y }: Moving, margin: number): boolean {
@@ -174,88 +244,161 @@ export class World {
   }
 
   private bringRocks(dt: number): void {
-    if (this.rocksToCome) {
+    if (this.coming.length) {
       this.nextRock -= dt;
       if (this.nextRock > 0) return;
-      this.nextRock = ROCK_INTERVAL;
-      this.rocksToCome--;
-      const rock = this.createRock('large', 0, 0);
-      const { radius } = ROCKS.large;
-      // Anywhere along the edge, just out of sight.
-      const along = this.between(-1, 1);
-      const side = this.random() < 0.5 ? -1 : 1;
-      const fromSide = this.random() < this.halfHeight / (this.halfWidth + this.halfHeight);
-      rock.x = fromSide ? side * (this.halfWidth + radius) : along * this.halfWidth;
-      rock.y = fromSide ? along * this.halfHeight : side * (this.halfHeight + radius);
-      this.sendToShip(rock, radius);
-      this.rocks.push(rock);
-    } else if (!this.rocks.length) {
+      this.nextRock = this.rockInterval;
+      const { size, kind } = this.coming.shift()!;
+      this.rocks.push(this.placeAtEdge(this.createRock(size, kind, 0, 0)));
+    } else if (!this.rocks.length && !this.ufosToCome && !(themeOf(this.wave) === 'raid' && this.ufos.length)) {
       this.nextWave -= dt;
       if (this.nextWave > 0) return;
-      this.nextWave = WAVE_PAUSE;
-      this.wave++;
-      this.rocksToCome = Math.min(2 + this.wave, 10);
-      this.nextRock = 0;
-      this.events.push({ type: 'wave' });
+      this.startWave();
     }
   }
 
-  private createRock(size: Size, x: number, y: number): Rock {
+  private startWave(): void {
+    this.nextWave = WAVE_PAUSE;
+    this.wave++;
+    this.nextRock = 0;
+    // The rocks of later waves follow each other faster.
+    const hurry = Math.max(1 - (this.wave - 1) * 0.04, 0.35);
+    this.rockInterval = 1.4 * hurry;
+    const theme = themeOf(this.wave);
+    const some = (count: number, size: Size): Coming[] => Array.from({ length: count }, () => ({ size, kind: 'plain' }));
+    if (theme === 'swarm') {
+      this.coming = some(Math.min(10 + this.wave * 2, 36), 'small');
+      this.rockInterval = 0.55 * hurry;
+    } else if (theme === 'raid') {
+      this.coming = some(3, 'large');
+      this.rockInterval = 5 * hurry;
+      this.ufosToCome = Math.min(3 + Math.floor(this.wave / 5), 8);
+      this.nextUfo = 1;
+    } else if (theme === 'giant') {
+      this.coming = [...some(1, 'giant'), ...some(Math.min(2 + Math.floor(this.wave / 5), 6), 'medium')];
+      this.rockInterval = 4 * hurry;
+    } else {
+      this.coming = Array.from({ length: Math.min(2 + this.wave, 20) }, (_, index) => ({ size: 'large', kind: this.pickKind(index) }));
+    }
+    if (this.wave > 1 && theme !== 'giant') {
+      this.coming.splice(Math.floor(this.between(1, this.coming.length)), 0, { size: 'medium', kind: 'golden' });
+    }
+    this.events.push({ type: 'wave' });
+  }
+
+  private pickKind(index: number): RockKind {
+    if (this.wave < 2) return 'plain';
+    // One for certain, after another rock that it can take with it.
+    if (index === 1) return 'explosive';
+    const chance = this.random();
+    if (chance < 0.12) return 'explosive';
+    return this.wave > 5 && chance < 0.3 ? 'armored' : 'plain';
+  }
+
+  private createRock(size: Size, kind: RockKind, x: number, y: number): Rock {
     return {
-      size, x, y, vx: 0, vy: 0,
+      size, kind, x, y, vx: 0, vy: 0, passes: 0,
+      hits: size === 'giant' ? 12 + this.wave : kind === 'armored' ? ARMOR_HITS : 1,
       corners: Array.from({ length: 10 }, () => this.between(0.78, 1.1)),
       angle: this.between(0, Math.PI * 2),
-      spin: this.between(-0.8, 0.8),
+      spin: this.between(-0.8, 0.8) * (size === 'giant' ? 0.3 : 1),
     };
   }
 
-  private rockSpeed(size: Size): number {
-    return ROCKS[size].speed * Math.min(1 + (this.wave - 1) * 0.1, 2.6) * this.between(0.85, 1.15);
+  /** Just out of sight: anywhere, or for a swarm six at a time from the same direction. */
+  private placeAtEdge(rock: Rock): Rock {
+    const { radius } = ROCKS[rock.size];
+    if (themeOf(this.wave) === 'swarm') {
+      if (this.coming.length % 6 === 0 || !this.swarmSide) this.swarmSide = this.between(0.01, Math.PI * 2);
+      const direction = this.swarmSide + this.between(-0.35, 0.35);
+      const far = this.halfWidth + this.halfHeight;
+      const reach = Math.min(far, (this.halfWidth + radius) / Math.abs(Math.cos(direction)), (this.halfHeight + radius) / Math.abs(Math.sin(direction)));
+      rock.x = Math.cos(direction) * reach;
+      rock.y = Math.sin(direction) * reach;
+    } else {
+      const along = this.between(-1, 1);
+      const side = this.side();
+      const fromSide = this.random() < this.halfHeight / (this.halfWidth + this.halfHeight);
+      rock.x = fromSide ? side * (this.halfWidth + radius) : along * this.halfWidth;
+      rock.y = fromSide ? along * this.halfHeight : side * (this.halfHeight + radius);
+    }
+    this.send(rock, radius);
+    return rock;
   }
 
-  /** From the edge towards the ship, or just past it. */
-  private sendToShip(rock: Rock, margin: number): void {
+  private rockSpeed({ size, kind }: Rock): number {
+    const faster = Math.min(1 + (this.wave - 1) * 0.11, 4) * (kind === 'golden' ? GOLDEN_SPEED : 1);
+    return ROCKS[size].speed * faster * this.between(0.85, 1.15);
+  }
+
+  /** From the edge towards the ship. After a miss it first flies by at a distance; a golden rock always does. */
+  private send(rock: Rock, margin: number): void {
     rock.x = Math.max(-this.halfWidth - margin, Math.min(this.halfWidth + margin, rock.x));
     rock.y = Math.max(-this.halfHeight - margin, Math.min(this.halfHeight + margin, rock.y));
-    const direction = Math.atan2(this.between(-60, 60) - rock.y, this.between(-60, 60) - rock.x);
-    const speed = this.rockSpeed(rock.size);
+    let x = this.between(-60, 60);
+    let y = this.between(-60, 60);
+    if (rock.size !== 'giant' && (rock.kind === 'golden' || rock.passes % 2 === 1)) {
+      // A point beside the ship, seen from the rock.
+      const beside = Math.atan2(rock.y, rock.x) + this.side() * Math.PI / 2;
+      x = Math.cos(beside) * 120;
+      y = Math.sin(beside) * 120;
+    }
+    const direction = Math.atan2(y - rock.y, x - rock.x);
+    const speed = this.rockSpeed(rock);
     rock.vx = Math.cos(direction) * speed;
     rock.vy = Math.sin(direction) * speed;
   }
 
-  private moveUfo(dt: number): void {
-    const { ufo } = this;
-    if (!ufo) {
-      if (this.wave < 2) return;
-      this.nextUfo -= dt;
-      if (this.nextUfo > 0) return;
-      const side = this.random() < 0.5 ? -1 : 1;
-      const height = this.between(80, this.halfHeight * 0.65) * (this.random() < 0.5 ? -1 : 1);
-      this.ufo = { x: side * (this.halfWidth + UFO_RADIUS), y: height, vx: -side * 50, vy: 0, nextShot: 1.5 };
-      return;
-    }
-    ufo.x += ufo.vx * dt;
-    ufo.nextShot -= dt;
-    if (ufo.nextShot <= 0) {
-      ufo.nextShot = 1.8;
+  /** A rock that flew past comes back, except a golden one. */
+  private returnRocks(): void {
+    this.rocks = this.rocks.filter((rock) => {
+      const { radius } = ROCKS[rock.size];
+      if (!this.isOutside(rock, radius)) return true;
+      if (rock.kind === 'golden') return false;
+      rock.passes++;
+      this.send(rock, radius);
+      return true;
+    });
+  }
+
+  private bringUfos(dt: number): void {
+    const isRaid = themeOf(this.wave) === 'raid';
+    if (this.wave < 2 || (isRaid ? !this.ufosToCome || this.ufos.length > 1 : this.ufos.length)) return;
+    this.nextUfo -= dt;
+    if (this.nextUfo > 0) return;
+    this.nextUfo = isRaid ? 3.5 : this.between(14, 24);
+    if (isRaid) this.ufosToCome--;
+    const side = this.side();
+    const height = this.between(80, Math.max(this.halfHeight * 0.65, 100)) * this.side();
+    this.ufos.push({ x: side * (this.halfWidth + UFO_RADIUS), y: height, vx: -side * 50, vy: 0, nextShot: 1.5 });
+  }
+
+  private moveUfos(dt: number): void {
+    for (const ufo of this.ufos) {
+      ufo.x += ufo.vx * dt;
+      ufo.nextShot -= dt;
+      if (ufo.nextShot > 0) continue;
+      ufo.nextShot = Math.max(1.9 - this.wave * 0.04, 1);
       // Not a perfect shot: about half of them miss.
       const direction = Math.atan2(-ufo.y, -ufo.x) + this.between(-0.2, 0.2);
-      const speed = 105;
+      const speed = Math.min(95 + this.wave * 4, 190);
       this.ufoShots.push({ x: ufo.x, y: ufo.y, vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed });
       this.events.push({ type: 'ufoShot' });
     }
-    if (this.isOutside(ufo, UFO_RADIUS + 1)) this.removeUfo();
+    this.ufos = this.ufos.filter((ufo) => !this.isOutside(ufo, UFO_RADIUS + 1));
   }
 
-  private removeUfo(): void {
-    this.ufo = undefined;
-    this.nextUfo = this.between(14, 24);
+  private destroyUfo(ufo: Ufo, inCombo = true): void {
+    this.ufos = this.ufos.filter((other) => other !== ufo);
+    const points = UFO_POINTS * (inCombo ? this.multiplier : 1);
+    this.events.push({ type: 'ufo', x: ufo.x, y: ufo.y, points });
+    this.score += points;
+    if (inCombo) this.addToCombo();
   }
 
-  private destroyUfo(ufo: Ufo): void {
-    this.score += UFO_POINTS;
-    this.events.push({ type: 'ufo', x: ufo.x, y: ufo.y });
-    this.removeUfo();
+  private addToCombo(): void {
+    this.chain++;
+    this.comboTime = COMBO_SECONDS;
   }
 
   private hitSomething(shot: Shot): boolean {
@@ -267,57 +410,104 @@ export class World {
       this.events.push({ type: 'booster', x: booster.x, y: booster.y, kind: booster.kind });
       return true;
     }
-    if (this.ufo && distance(shot, this.ufo) < UFO_RADIUS + SHOT_RADIUS) {
-      this.destroyUfo(this.ufo);
+    const ufo = this.ufos.find((other) => distance(shot, other) < UFO_RADIUS + SHOT_RADIUS);
+    if (ufo) {
+      this.destroyUfo(ufo);
       return true;
     }
     // A bit generous, because these are small.
     const ufoShot = this.ufoShots.find((other) => distance(shot, other) < 10);
     if (ufoShot) {
       this.ufoShots = this.ufoShots.filter((other) => other !== ufoShot);
+      this.addToCombo();
       return true;
     }
     const rock = this.rocks.find((other) => distance(shot, other) < ROCKS[other.size].radius + SHOT_RADIUS);
     if (!rock) return false;
-    this.scoreRock(rock);
-    this.split(rock);
+    this.damage(rock, 1);
     return true;
   }
 
-  private scoreRock(rock: Rock): void {
-    this.score += ROCKS[rock.size].points;
-    this.events.push({ type: 'rock', x: rock.x, y: rock.y, size: rock.size });
+  private damage(rock: Rock, hits: number, isExplosion = false): void {
+    rock.hits -= hits;
+    if (rock.hits > 0) {
+      // Keeps the combo going, but only a destroyed rock adds to it.
+      if (this.chain) this.comboTime = COMBO_SECONDS;
+      this.events.push({ type: 'chip', x: rock.x, y: rock.y });
+      return;
+    }
+    this.rocks = this.rocks.filter((other) => other !== rock);
+    this.scoreRock(rock, true);
+    this.addToCombo();
+    this.fillBomb();
+    if (rock.kind === 'explosive') this.explode(rock);
+    else if (rock.kind === 'golden') this.dropBooster(rock);
+    else if (!isExplosion || rock.size === 'giant') this.split(rock);
+  }
+
+  /** Destroys what is near without leaving pieces, and sets off other explosive rocks. */
+  private explode({ x, y }: Rock): void {
+    this.events.push({ type: 'explosion', x, y });
+    const isNear = (other: Moving, radius: number): boolean => distance({ x, y }, other) < EXPLOSION_RADIUS + radius;
+    for (const rock of this.rocks.filter((other) => isNear(other, ROCKS[other.size].radius))) {
+      // Another explosion may have been first.
+      if (this.rocks.includes(rock)) this.damage(rock, EXPLOSION_DAMAGE, true);
+    }
+    for (const ufo of this.ufos.filter((other) => isNear(other, UFO_RADIUS))) this.destroyUfo(ufo);
+    this.ufoShots = this.ufoShots.filter((other) => !isNear(other, 0));
+  }
+
+  private fillBomb(): void {
+    if (this.hasBomb) return;
+    // Rounding must not keep it from getting full.
+    const charge = this.charge + 1 / BOMB_ROCKS;
+    this.charge = charge > 0.999 ? 1 : charge;
+    if (this.hasBomb) this.events.push({ type: 'bombReady' });
+  }
+
+  private scoreRock(rock: Rock, inCombo: boolean): void {
+    const close = inCombo && distance(SHIP, rock) < CLOSE_DISTANCE;
+    const base = rock.kind === 'golden' ? GOLDEN_POINTS : ROCKS[rock.size].points * (rock.kind === 'armored' ? 3 : 1);
+    const points = base * (inCombo ? this.multiplier : 1) * (close ? 2 : 1);
+    this.events.push({ type: 'rock', x: rock.x, y: rock.y, size: rock.size, points, close });
+    this.score += points;
   }
 
   private split(rock: Rock): void {
-    this.rocks = this.rocks.filter((other) => other !== rock);
     const { pieces } = ROCKS[rock.size];
-    if (!pieces) return;
-    const direction = Math.atan2(rock.vy, rock.vx);
-    for (const side of [-1, 1]) {
-      const piece = this.createRock(pieces, rock.x, rock.y);
-      const turned = direction + side * this.between(0.4, 1.1);
-      const speed = this.rockSpeed(pieces);
+    if (!pieces.length) return;
+    // Close to the ship they go sideways or away from it, because nobody could stop them in time.
+    const isClose = distance(SHIP, rock) < SPLIT_SAFE_DISTANCE;
+    const direction = isClose ? Math.atan2(rock.y, rock.x) : Math.atan2(rock.vy, rock.vx);
+    pieces.forEach((size, index) => {
+      const piece = this.createRock(size, 'plain', rock.x, rock.y);
+      const part = (index / (pieces.length - 1)) * 2 - 1;
+      const turned = direction + part * (isClose ? this.between(1.1, 1.5) : this.between(0.4, 1.1));
+      const speed = this.rockSpeed(piece);
       piece.vx = Math.cos(turned) * speed;
       piece.vy = Math.sin(turned) * speed;
       this.rocks.push(piece);
-    }
-    if (!this.boosters.length && this.random() < BOOSTER_CHANCE) {
-      const kind = BOOSTER_KINDS[Math.floor(this.random() * BOOSTER_KINDS.length)]!;
-      const drift = this.between(0, Math.PI * 2);
-      this.boosters.push({ x: rock.x, y: rock.y, vx: Math.cos(drift) * 14, vy: Math.sin(drift) * 14, kind, timeLeft: 9 });
-    }
+    });
+    if (!this.boosters.length && this.random() < BOOSTER_CHANCE) this.dropBooster(rock);
+  }
+
+  private dropBooster({ x, y }: Rock): void {
+    const kind = BOOSTER_KINDS[Math.floor(this.random() * BOOSTER_KINDS.length)]!;
+    const drift = this.between(0, Math.PI * 2);
+    this.boosters.push({ x, y, vx: Math.cos(drift) * 14, vy: Math.sin(drift) * 14, kind, timeLeft: 9 });
   }
 
   private checkShip(): void {
     if (this.safe) return;
-    const ship = { x: 0, y: 0, vx: 0, vy: 0 };
-    const rock = this.rocks.find((other) => distance(ship, other) < ROCKS[other.size].radius * 0.9 + SHIP_RADIUS * 0.8);
-    const shot = this.ufoShots.find((other) => distance(ship, other) < SHIP_RADIUS);
+    const rock = this.rocks.find((other) => distance(SHIP, other) < ROCKS[other.size].radius * 0.9 + SHIP_RADIUS * 0.8);
+    const shot = this.ufoShots.find((other) => distance(SHIP, other) < SHIP_RADIUS);
     if (!rock && !shot) return;
-    this.rocks = this.rocks.filter((other) => other !== rock);
     this.ufoShots = this.ufoShots.filter((other) => other !== shot);
-    if (rock) this.events.push({ type: 'rock', x: rock.x, y: rock.y, size: rock.size });
+    if (rock?.size === 'giant') this.bounce(rock);
+    else if (rock) {
+      this.rocks = this.rocks.filter((other) => other !== rock);
+      this.events.push({ type: 'rock', x: rock.x, y: rock.y, size: rock.size, points: 0, close: false });
+    }
     if (this.hasShield) {
       this.hasShield = false;
       this.safe = 1;
@@ -327,8 +517,17 @@ export class World {
     this.lives--;
     this.rapid = 0;
     this.triple = 0;
-    this.hasBomb = this.lives > 0;
+    this.chain = 0;
+    this.charge = 1;
     this.safe = SAFE_SECONDS;
     this.events.push({ type: this.isOver ? 'over' : 'hit' });
+  }
+
+  /** A giant is too big to break on the ship: it goes back to where it came from. */
+  private bounce(rock: Rock): void {
+    const direction = Math.atan2(rock.y, rock.x);
+    const speed = this.rockSpeed(rock) * 2;
+    rock.vx = Math.cos(direction) * speed;
+    rock.vy = Math.sin(direction) * speed;
   }
 }

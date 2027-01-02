@@ -1,15 +1,22 @@
 // Draws the world as outlines. The canvas is see-through, so the gradient of the page is the background.
 
 import { ROCKET } from './rocket.ts';
-import { BOOSTER_RADIUS, ROCKS, SHIP_RADIUS, UFO_RADIUS } from './world.ts';
-import type { BoosterKind, GameEvent, Rock, World } from './world.ts';
+import { BOOSTER_RADIUS, BOOSTER_SECONDS, COMBO_SECONDS, EXPLOSION_RADIUS, ROCKS, SHIP_RADIUS, UFO_RADIUS } from './world.ts';
+import type { BoosterKind, GameEvent, Rock, RockKind, World } from './world.ts';
 
 const TEXT = '#f1ecfb';
-const ROCK = '#c3b3e8';
 const BLUE = '#7fa8ff';
 const PINK = '#ff86ab';
+const GOLD = '#ffd479';
+const ORANGE = '#ff9a5c';
+const ROCK_COLORS: Record<RockKind, { line: string; fill: string }> = {
+  plain: { line: '#c3b3e8', fill: 'rgb(170 125 255 / 0.15)' },
+  explosive: { line: ORANGE, fill: 'rgb(255 154 92 / 0.2)' },
+  armored: { line: '#a9c3d9', fill: 'rgb(169 195 217 / 0.3)' },
+  golden: { line: GOLD, fill: 'rgb(255 212 121 / 0.35)' },
+};
 const BOOSTERS: Record<BoosterKind, { color: string; shape: Path2D }> = {
-  rapid: { color: '#ffd479', shape: new Path2D('M-5-4-1 0-5 4M1-4 5 0 1 4') },
+  rapid: { color: GOLD, shape: new Path2D('M-5-4-1 0-5 4M1-4 5 0 1 4') },
   triple: { color: '#86e8b4', shape: new Path2D('M0 6V-6M-4 6-6-3M4 6 6-3') },
   shield: { color: BLUE, shape: new Path2D('M0-7 6-4V0C6 4 3 6 0 7-3 6-6 4-6 0V-4z') },
 };
@@ -23,6 +30,7 @@ const UFO = new Path2D('M-16 2C-10-4 10-4 16 2 10 9-10 9-16 2ZM-8-3C-7-12 7-12 8
 
 interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: string }
 interface Ring { x: number; y: number; size: number; life: number; color: string }
+interface Label { x: number; y: number; text: string; size: number; life: number; color: string }
 
 const STARS = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), size: 0.4 + Math.random() * 0.9 }));
 
@@ -31,6 +39,7 @@ export class Picture {
   private readonly context: CanvasRenderingContext2D;
   private sparks: Spark[] = [];
   private rings: Ring[] = [];
+  private labels: Label[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -38,7 +47,7 @@ export class Picture {
   }
 
   get isBusy(): boolean {
-    return this.sparks.length + this.rings.length > 0;
+    return this.sparks.length + this.rings.length + this.labels.length > 0;
   }
 
   resize(): void {
@@ -50,9 +59,17 @@ export class Picture {
 
   show(events: readonly GameEvent[]): void {
     for (const event of events) {
-      if (event.type === 'rock') this.burst(event.x, event.y, ROCK, { large: 14, medium: 10, small: 7 }[event.size]);
-      else if (event.type === 'ufo') this.burst(event.x, event.y, PINK, 18);
-      else if (event.type === 'booster') this.ring(event.x, event.y, 40, BOOSTERS[event.kind].color);
+      if (event.type === 'rock') {
+        this.burst(event.x, event.y, ROCK_COLORS.plain.line, { giant: 50, large: 14, medium: 10, small: 7 }[event.size]);
+        if (event.points) this.label(event.x, event.y, `+${event.points}`, event.close ? GOLD : TEXT, event.close ? 15 : 12);
+      } else if (event.type === 'ufo') {
+        this.burst(event.x, event.y, PINK, 18);
+        this.label(event.x, event.y, `+${event.points}`, PINK, 15);
+      } else if (event.type === 'chip') this.burst(event.x, event.y, ROCK_COLORS.armored.line, 3);
+      else if (event.type === 'explosion') {
+        this.burst(event.x, event.y, ORANGE, 24);
+        this.ring(event.x, event.y, EXPLOSION_RADIUS, ORANGE);
+      } else if (event.type === 'booster') this.ring(event.x, event.y, 40, BOOSTERS[event.kind].color);
       else if (event.type === 'bomb') this.ring(0, 0, 480, PINK);
       else if (event.type === 'shieldLost') this.ring(0, 0, 60, BLUE);
       else if (event.type === 'hit' || event.type === 'over') {
@@ -87,8 +104,8 @@ export class Picture {
         context.stroke(shape);
       });
     }
-    if (world.ufo) {
-      this.at(world.ufo.x, world.ufo.y, 0, () => {
+    for (const ufo of world.ufos) {
+      this.at(ufo.x, ufo.y, 0, () => {
         context.strokeStyle = PINK;
         context.scale(UFO_RADIUS / 15, UFO_RADIUS / 15);
         context.stroke(UFO);
@@ -99,7 +116,16 @@ export class Picture {
     context.fillStyle = TEXT;
     for (const shot of world.shots) this.dot(shot.x, shot.y, 2.5);
     if (!world.isOver) this.drawShip(world);
+    this.drawCombo(world);
     this.drawEffects(seconds);
+  }
+
+  /** The multiplier under the ship fades until the next hit. */
+  private drawCombo(world: World): void {
+    if (world.multiplier < 2 || world.isOver) return;
+    this.context.globalAlpha = 0.3 + 0.7 * Math.min(world.comboTime / COMBO_SECONDS, 1);
+    this.write(`×${world.multiplier}`, 0, 54, 14 + world.multiplier * 2, GOLD);
+    this.context.globalAlpha = 1;
   }
 
   private drawShip(world: World): void {
@@ -124,7 +150,7 @@ export class Picture {
       if (!world[kind]) continue;
       context.strokeStyle = BOOSTERS[kind].color;
       context.beginPath();
-      context.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + (world[kind] / 10) * Math.PI * 2);
+      context.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + (world[kind] / BOOSTER_SECONDS) * Math.PI * 2);
       context.stroke();
     }
   }
@@ -132,6 +158,7 @@ export class Picture {
   private drawRock(rock: Rock): void {
     const { context } = this;
     const { radius } = ROCKS[rock.size];
+    const { line, fill } = ROCK_COLORS[rock.kind];
     this.at(rock.x, rock.y, rock.angle, () => {
       context.beginPath();
       rock.corners.forEach((part, index) => {
@@ -139,11 +166,27 @@ export class Picture {
         context.lineTo(Math.cos(angle) * radius * part, Math.sin(angle) * radius * part);
       });
       context.closePath();
-      context.fillStyle = 'rgb(170 125 255 / 0.15)';
+      context.fillStyle = fill;
       context.fill();
-      context.strokeStyle = ROCK;
+      context.strokeStyle = line;
+      context.lineWidth = rock.kind === 'armored' ? 4 : 2;
       context.stroke();
+      context.lineWidth = 2;
+      if (rock.kind === 'explosive') {
+        // A star, so it doesn't depend on the color alone.
+        for (let i = 0; i < 4; i++) {
+          const x = Math.cos((i * Math.PI) / 4) * radius * 0.4;
+          const y = Math.sin((i * Math.PI) / 4) * radius * 0.4;
+          context.beginPath();
+          context.moveTo(-x, -y);
+          context.lineTo(x, y);
+          context.stroke();
+        }
+      }
     });
+    if (rock.size === 'giant' || rock.kind === 'armored') {
+      this.write(String(rock.hits), rock.x, rock.y, radius * 0.6, line);
+    }
   }
 
   private drawEffects(seconds: number): void {
@@ -162,7 +205,14 @@ export class Picture {
       context.strokeStyle = ring.color;
       this.circle(ring.x, ring.y, ring.size * (1 - Math.max(0, ring.life)));
     }
+    for (const label of this.labels) {
+      label.life -= seconds * 1.2;
+      label.y -= seconds * 22;
+      context.globalAlpha = Math.max(0, label.life);
+      this.write(label.text, label.x, label.y, label.size, label.color);
+    }
     context.globalAlpha = 1;
+    this.labels = this.labels.filter((label) => label.life > 0);
     this.sparks = this.sparks.filter((spark) => spark.life > 0);
     this.rings = this.rings.filter((ring) => ring.life > 0);
   }
@@ -177,6 +227,19 @@ export class Picture {
 
   private ring(x: number, y: number, size: number, color: string): void {
     this.rings.push({ x, y, size, life: 1, color });
+  }
+
+  private label(x: number, y: number, text: string, color: string, size: number): void {
+    this.labels.push({ x, y, text, size, life: 1, color });
+  }
+
+  private write(text: string, x: number, y: number, size: number, color: string): void {
+    const { context } = this;
+    context.font = `700 ${size}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = color;
+    context.fillText(text, x, y);
   }
 
   private at(x: number, y: number, angle: number, paint: () => void): void {

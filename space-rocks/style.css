@@ -31,7 +31,6 @@ header > .round { pointer-events: auto; }
 }
 
 #lives svg { width: 24px; stroke-width: 24; }
-#lives .window { stroke: var(--blue); }
 
 #bomb {
   position: fixed;
@@ -47,9 +46,33 @@ header > .round { pointer-events: auto; }
   color: var(--pink);
 }
 
+/* Fills up like a clock while the bomb charges. */
+#bomb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgb(255 134 171 / 0.4) calc(var(--charge, 1) * 360deg), transparent 0);
+}
+
 #bomb svg { width: 34px; }
 #bomb:active { background: var(--tile-active); }
-#bomb:disabled { opacity: 0.25; cursor: default; }
+#bomb:disabled { opacity: 0.5; cursor: default; }
+
+#banner {
+  position: fixed;
+  inset: 22% 16px auto;
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#banner.shown { animation: banner 2.2s ease-out; }
+@keyframes banner {
+  15%, 70% { opacity: 1; }
+}
 
 #panel {
   position: fixed;
@@ -79,6 +102,10 @@ h1 { font-size: 1.6rem; line-height: 1.2; }
 #help ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
 #help li { display: grid; gap: 2px; justify-items: center; font-size: 0.8125rem; }
 #help li svg { width: 32px; }
+.explosive { color: #ff9a5c; }
+.armored { color: #a9c3d9; }
+.armored svg { stroke-width: 3.5; }
+.golden,
 .rapid { color: #ffd479; }
 .triple { color: #86e8b4; }
 .shield { color: var(--blue); }

@@ -1,4 +1,5 @@
 import type { Language } from '../shared/language.ts';
+import type { Theme } from './world.ts';
 
 const en = {
   labels: {
@@ -11,9 +12,14 @@ const en = {
     score: 'Score',
     best: 'Best',
     touchAim: 'Hold your finger behind the ship to aim and fire.',
-    touchBomb: 'The bomb button clears the screen, once per life.',
-    keysAim: 'Turn with ← and →, fire with the space bar.',
-    keysBomb: 'B drops the bomb, once per life. P pauses.',
+    touchBomb: 'The bomb button clears the screen. Shoot rocks to fill it again.',
+    keysAim: 'Aim with the mouse and hold its button to fire. Or turn with ← and → and fire with the space bar.',
+    keysBomb: 'B or the right mouse button drops the bomb. Shoot rocks to fill it again. P pauses.',
+    combo: 'Quick hits in a row raise your score up to ×5. Rocks close to the ship count double.',
+    rocks: 'Special rocks:',
+    explosive: 'Explodes',
+    armored: 'Takes more hits',
+    golden: 'Holds a booster',
     boosters: 'Shoot a booster to collect it:',
     rapid: 'Fast fire',
     triple: 'Triple shot',
@@ -27,6 +33,7 @@ const en = {
   newBest: 'New best score!',
   wave: (wave: number) => `Wave ${wave}`,
   lives: (lives: number) => `Lives: ${lives}`,
+  themes: { normal: '', swarm: 'Swarm', raid: 'UFO raid', giant: 'Giant rock' } as Record<Theme, string>,
 };
 
 export const TEXTS: Record<Language, typeof en> = {
@@ -42,9 +49,14 @@ export const TEXTS: Record<Language, typeof en> = {
       score: 'Score',
       best: 'Record',
       touchAim: 'Houd je vinger achter het schip om te richten en te schieten.',
-      touchBomb: 'De bomknop maakt het scherm leeg, één keer per leven.',
-      keysAim: 'Draai met ← en →, schiet met de spatiebalk.',
-      keysBomb: 'B gooit de bom, één keer per leven. P pauzeert.',
+      touchBomb: 'De bomknop maakt het scherm leeg. Schiet op rotsen om hem weer te vullen.',
+      keysAim: 'Richt met de muis en houd de knop ingedrukt om te schieten. Of draai met ← en → en schiet met de spatiebalk.',
+      keysBomb: 'B of de rechtermuisknop gooit de bom. Schiet op rotsen om hem weer te vullen. P pauzeert.',
+      combo: 'Snelle treffers achter elkaar verhogen je score tot ×5. Rotsen dicht bij het schip tellen dubbel.',
+      rocks: 'Bijzondere rotsen:',
+      explosive: 'Ontploft',
+      armored: 'Kost meer schoten',
+      golden: 'Bevat een booster',
       boosters: 'Schiet op een booster om hem te pakken:',
       rapid: 'Snel vuren',
       triple: 'Drie schoten',
@@ -58,5 +70,6 @@ export const TEXTS: Record<Language, typeof en> = {
     newBest: 'Nieuw record!',
     wave: (wave) => `Golf ${wave}`,
     lives: (lives) => `Levens: ${lives}`,
+    themes: { normal: '', swarm: 'Zwerm', raid: 'Ufo-aanval', giant: 'Reuzenrots' },
   },
 };

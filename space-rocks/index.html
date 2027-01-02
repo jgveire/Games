@@ -39,6 +39,8 @@
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="14" r="7"/><path d="M15.5 8.5 18 6M18 6c1-1 2-1 3 0M8 14a3 3 0 0 1 3-3"/></svg>
   </button>
 
+  <p id="banner" role="status"></p>
+
   <main id="panel">
     <h1 id="panel-title"></h1>
     <p id="new-best" hidden></p>
@@ -51,6 +53,13 @@
       <p class="touch" data-text="touchBomb"></p>
       <p class="keys" data-text="keysAim"></p>
       <p class="keys" data-text="keysBomb"></p>
+      <p data-text="combo"></p>
+      <p data-text="rocks"></p>
+      <ul>
+        <li class="explosive"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-3-9 5-8 9-2 7 6 0 9-7 6-9-1z"/><path d="M-3 0H3M0-3V3M-2-2 2 2M2-2-2 2"/></svg><span data-text="explosive"></span></li>
+        <li class="armored"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-3-9 5-8 9-2 7 6 0 9-7 6-9-1z"/></svg><span data-text="armored"></span></li>
+        <li class="golden"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-3-9 5-8 9-2 7 6 0 9-7 6-9-1z"/></svg><span data-text="golden"></span></li>
+      </ul>
       <p data-text="boosters"></p>
       <ul>
         <li class="rapid"><svg class="icon" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-6-5-1 0-6 5M1-5 6 0 1 5"/></svg><span data-text="rapid"></span></li>
