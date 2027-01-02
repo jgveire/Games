@@ -29,6 +29,12 @@ const en = {
     understood: 'Okay, I understand',
     quit: 'Quit',
     loading: 'Loading…',
+    targetTitle: 'Target',
+    controls: 'Controls',
+    fly: 'Fly',
+    space: 'Space',
+    fire: 'Fire',
+    ship: 'Ship',
   },
   themes: { earth: 'Earth', ocean: 'Ocean', desert: 'Desert', arctic: 'Arctic', volcano: 'Volcano', orbit: 'Orbit', asteroids: 'Asteroid belt', moon: 'Ice moon', jungle: 'Alien jungle', mothership: 'Mothership' } as Record<Theme, string>,
   mission: (level: number, place: string) => `Mission ${level}: ${place}`,
@@ -67,6 +73,8 @@ const en = {
   stars: (stars: number) => `Stars: ${stars} of 3`,
   lives: (lives: number) => `Lives: ${lives}`,
   firepower: (power: number) => `Firepower: ${power} of 5`,
+  total: 'Total score',
+  allStars: (stars: number, most: number) => `Stars: ${stars} of ${most}`,
 };
 
 export const TEXTS: Record<Language, typeof en> = {
@@ -99,6 +107,12 @@ export const TEXTS: Record<Language, typeof en> = {
       understood: 'Oké, ik snap het',
       quit: 'Stoppen',
       loading: 'Laden…',
+      targetTitle: 'Doelwit',
+      controls: 'Besturing',
+      fly: 'Vliegen',
+      space: 'Spatie',
+      fire: 'Schieten',
+      ship: 'Schip',
     },
     themes: { earth: 'Aarde', ocean: 'Oceaan', desert: 'Woestijn', arctic: 'Poolgebied', volcano: 'Vulkaan', orbit: 'Ruimte', asteroids: 'Asteroïden', moon: 'IJsmaan', jungle: 'Jungle', mothership: 'Moederschip' },
     mission: (level, place) => `Missie ${level}: ${place}`,
@@ -136,5 +150,7 @@ export const TEXTS: Record<Language, typeof en> = {
     stars: (stars) => `Sterren: ${stars} van 3`,
     lives: (lives) => `Levens: ${lives}`,
     firepower: (power) => `Vuurkracht: ${power} van 5`,
+    total: 'Totaalscore',
+    allStars: (stars, most) => `Sterren: ${stars} van ${most}`,
   },
 };

@@ -15,6 +15,37 @@
   <!-- Its size is set here, because the game can start before the style sheet has arrived. -->
   <canvas id="field" style="position: fixed; inset: 0; width: min(100%, 62vh); height: 100%; margin: 0 auto" aria-hidden="true"></canvas>
 
+  <!-- Beside the field on a wide screen. -->
+  <aside id="left" class="side">
+    <section class="box">
+      <h2 data-text="targetTitle">Target</h2>
+      <div id="target-screen" class="screen searching"></div>
+      <p><strong id="target-name"></strong><span id="target-place"></span></p>
+    </section>
+    <section class="box keys">
+      <h2 data-text="controls">Controls</h2>
+      <p><kbd>← ↑ ↓ →</kbd> <span data-text="fly">Fly</span></p>
+      <p><kbd data-text="space">Space</kbd> <span data-text="fire">Fire</span></p>
+      <p><kbd>P</kbd> <span data-text="pause">Pause</span></p>
+    </section>
+    <section class="box touch">
+      <h2 data-text="controls">Controls</h2>
+      <p data-text="touchMove"></p>
+    </section>
+  </aside>
+  <aside id="right" class="side">
+    <section class="box">
+      <h2 id="score-title" data-text="score">Score</h2>
+      <div id="side-score"></div>
+      <p id="side-best"></p>
+    </section>
+    <section class="box">
+      <h2 data-text="ship">Ship</h2>
+      <div id="ship-screen" class="screen"></div>
+      <div id="ship-status" hidden></div>
+    </section>
+  </aside>
+
   <header>
     <a class="round" href="/" aria-label="All games" data-label="back">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -41,10 +72,12 @@
   <p id="message" role="status" hidden></p>
 
   <div id="controls">
-    <div>
+    <div id="status">
       <div id="missiles" class="weapon" role="img" aria-label="Missiles" data-label="missiles" hidden><b><i></i></b></div>
       <div id="laser" class="weapon" role="img" aria-label="Laser" data-label="laser" hidden><b><i></i></b></div>
+      <span id="power-icon" aria-hidden="true"></span>
       <div id="power" role="img"></div>
+      <span id="shield-icon" role="img" aria-label="Shield" data-label="shield"></span>
       <div id="lives" role="img"></div>
     </div>
   </div>

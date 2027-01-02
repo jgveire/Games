@@ -143,6 +143,7 @@ header > .round {
 
 /* White armor around a dark screen, like the ships. */
 #panel,
+.box,
 dialog {
   border: 16px solid transparent;
   border-image: url("./frame.svg") 16;
@@ -156,7 +157,8 @@ dialog form { gap: 20px; min-height: 0; padding: 10px; overflow-y: auto; }
 
 /* A white name plate with a dark edge; the plate itself lies 3px inside that edge. */
 h1,
-dialog h2 {
+dialog h2,
+.box h2 {
   position: relative;
   isolation: isolate;
   padding: 10px 12px 13px;
@@ -173,7 +175,8 @@ dialog h2 {
   text-wrap: balance;
 }
 h1::before,
-dialog h2::before {
+dialog h2::before,
+.box h2::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -276,6 +279,84 @@ legend { margin-bottom: 8px; padding: 0; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .choices span { display: grid; place-items: center; min-height: 44px; color: var(--text-soft); font-size: min(1rem, 4.4vw); }
 .choices input:checked + span { background: linear-gradient(#5d86ee 3px, #2b57d6 3px calc(100% - 5px), #1a3590 calc(100% - 5px)); clip-path: var(--cut); color: white; font-weight: 700; }
+
+/* The hull beside the field. On a phone it has no width. */
+.side {
+  --angle: 160deg;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: calc((100vw - var(--field)) / 2);
+  background:
+    repeating-linear-gradient(rgb(255 255 255 / 0.03) 0 1px, transparent 1px 4px),
+    linear-gradient(var(--angle), #090e1f, #1a2648 50%, #35509a);
+  overflow: hidden;
+}
+#right { --angle: 200deg; left: auto; right: 0; }
+body:not(.cockpit) .side > *,
+.side .box[hidden] { display: none; }
+.cockpit .side { padding: 46px 20px 30px; }
+.cockpit #left { padding-right: 64px; }
+.cockpit #right { padding-left: 64px; }
+/* The frame of the window, with a blue and a red part like the dialogs. */
+.cockpit .side::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  background:
+    linear-gradient(#2b57d6, #2b57d6) right 7px top calc(7% + 2px) / 18px 40px no-repeat,
+    linear-gradient(#dc2f3c, #dc2f3c) right 7px bottom calc(7% + 2px) / 18px 40px no-repeat,
+    linear-gradient(#0d101c, #0d101c) right 4px top 7% / 24px 44px no-repeat,
+    linear-gradient(#0d101c, #0d101c) right 4px bottom 7% / 24px 44px no-repeat,
+    linear-gradient(90deg, #0d101c 3px, #98a4bf 3px 9px, #e0e6f1 9px 35px, white 35px 40px, #0d101c 40px);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 84%, 14px 81%, 14px 19%, 0 16%);
+}
+.cockpit #right::after { right: auto; left: 0; transform: scaleX(-1); }
+
+.box { display: flex; flex-direction: column; gap: 10px; width: min(100%, 360px); padding: 8px; }
+.box h2 { align-self: center; margin: -42px 0 4px; padding: 7px 22px 10px; font-size: 1.05rem; white-space: nowrap; }
+.box p { color: var(--text-soft); font-size: 0.9375rem; }
+#left .box:first-child p { text-align: center; }
+.box.keys p { display: flex; gap: 10px; align-items: center; }
+#target-name { display: block; color: #ff9d8a; font-size: 1.0625rem; }
+#side-score { font-size: 2.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; text-align: center; }
+#side-best { text-align: center; }
+kbd { flex: none; min-width: 74px; padding: 2px 8px; border: 2px solid #5d86ee; border-radius: 3px; color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 700; text-align: center; }
+
+.screen { position: relative; display: grid; place-items: center; height: clamp(90px, 23vh, 210px); background: radial-gradient(circle, #154468, #081226 72%); overflow: hidden; }
+.screen canvas { position: absolute; inset: 10% 6%; width: 88%; height: 80%; object-fit: contain; }
+.screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 78%, rgb(90 200 255 / 0.26)); animation: scan 3.5s linear infinite; }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+/* A radar that turns around until a mission has been chosen. */
+.searching { background: repeating-radial-gradient(circle, transparent 0 24px, rgb(90 200 255 / 0.3) 24px 25px), radial-gradient(circle, #154468, #081226 72%); }
+.searching::after { inset: auto; width: 420px; height: 420px; background: conic-gradient(transparent 72%, rgb(90 200 255 / 0.5)); animation-name: turn; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .screen::after { animation: none; } }
+
+/* The bars and the lives have a place of their own there. */
+#power-icon,
+#shield-icon { display: none; }
+.cockpit #score { visibility: hidden; }
+.cockpit #ship-status { min-height: 126px; }
+.cockpit #status { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+.cockpit #lives { grid-column: 1 / -1; order: -1; justify-content: center; }
+.cockpit #power-icon,
+.cockpit #shield-icon { display: block; line-height: 0; }
+.cockpit #status span canvas,
+.cockpit .weapon canvas { width: 34px; margin: 0; }
+.cockpit #shield-icon.off { opacity: 0.25; }
+.cockpit #power { align-items: stretch; height: 16px; margin: 0; }
+.cockpit #power i { flex: 1; width: auto; height: auto; }
+.cockpit .weapon { grid-column: 1 / -1; order: 1; gap: 10px; margin: 0; }
+.cockpit .weapon b { flex: 1; height: 16px; padding: 3px; }
 
 /* Only moves with transform, so it goes on while the landscape is being painted. */
 #loading {

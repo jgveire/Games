@@ -3,6 +3,7 @@ import { currentLanguage, translatePage } from '../shared/language.ts';
 import '../shared/settings.ts';
 import { isMuted, play, setMuted, unlockSound } from '../shared/sound.ts';
 import type { Note } from '../shared/sound.ts';
+import { Cockpit } from './cockpit.ts';
 import { Picture } from './draw.ts';
 import { LEVELS } from './levels.ts';
 import type { PickupKind } from './levels.ts';
@@ -75,6 +76,7 @@ const difficultyChoices = find('#difficulty');
 const language = currentLanguage();
 const texts = TEXTS[language];
 const picture = new Picture(canvas);
+const cockpit = new Cockpit(texts, picture);
 const keys = new Set<string>();
 
 let difficulty = loadDifficulty();
@@ -105,6 +107,8 @@ function resize(): void {
   // Resizing wipes the canvas, so draw at once instead of in the next frame.
   picture.draw(world, 0);
   fitTitle();
+  cockpit.layout();
+  showCockpit();
 }
 
 // ---- Running ----
@@ -376,13 +380,19 @@ function showWeapon(): void {
   }
 }
 
+/** While loading it stays as it was. */
+function showCockpit(): void {
+  if (state !== 'loading') cockpit.show(state === 'levels' ? undefined : world, difficulty);
+}
+
 function showStatus(): void {
   showWeapon();
   // The page only changes when something did, not in every frame.
   const { boss } = world;
-  const now = [world.score, world.lives, world.power, boss?.health, state].join();
+  const now = [world.score, world.lives, world.power, world.hasShield, boss?.health, state].join();
   if (now === shown) return;
   shown = now;
+  showCockpit();
   const isFlying = state === 'playing' || state === 'ending' || state === 'paused';
   find('#score').textContent = isFlying ? String(world.score) : '';
   find('#controls').hidden = !isFlying;
@@ -473,13 +483,17 @@ difficultyChoices.addEventListener('change', (event) => {
   difficulty = (event.target as HTMLInputElement).value as Difficulty;
   saveDifficulty(difficulty);
   updateLevels();
+  showCockpit();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 window.addEventListener('blur', pause);
 // Not the window's resize event: that can come before the page has its new size, or not at all while starting.
-new ResizeObserver(resize).observe(canvas);
+const sizes = new ResizeObserver(resize);
+sizes.observe(canvas);
+// The field keeps its size when only the sides get wider. With the border, because the padding changes when the cockpit opens.
+sizes.observe(find('#left'), { box: 'border-box' });
 // Before the click that starts the game, so its first sounds can be heard too.
 for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlockSound);
 
