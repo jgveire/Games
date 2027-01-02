@@ -48,7 +48,7 @@ export class Cockpit {
     const power = world?.power ?? MAX_POWER;
     if (power !== this.shownPower) {
       this.shownPower = power;
-      find('#ship-screen').replaceChildren(createShip(power, 4).image);
+      find('#ship-picture').replaceChildren(createShip(power, 4).image);
     }
     find('#ship-status').hidden = !world;
     find('#shield-icon').classList.toggle('off', !world?.hasShield);
