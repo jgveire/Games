@@ -27,7 +27,7 @@ const LEVEL_KEY = 'dots-and-boxes.level';
 const SIZE_KEY = 'dots-and-boxes.size';
 
 /** The sizes in the settings, in boxes. */
-const GRIDS = { '3x3': createGrid(3, 3), '5x5': createGrid(5, 5), '6x8': createGrid(6, 8) };
+const GRIDS = { '4x4': createGrid(4, 4), '5x5': createGrid(5, 5), '6x8': createGrid(6, 8) };
 type Size = keyof typeof GRIDS;
 
 const notes = (pitches: number[], gap: number, length: number): Note[] =>
@@ -70,7 +70,7 @@ function readLevel(text: string | null): Level {
 }
 
 function readSize(text: string | null): Size {
-  return text === '3x3' || text === '6x8' ? text : '5x5';
+  return text === '4x4' || text === '6x8' ? text : '5x5';
 }
 
 const mode = (): Mode => (friend ? 'friend' : level);
