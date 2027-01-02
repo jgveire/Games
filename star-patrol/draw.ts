@@ -5,7 +5,7 @@ import type { Kind, Point, Theme } from './levels.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, LASER, LASERS, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, showBoss, topRow } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, LASER, LASERS, STRIKE_SECONDS, STRIKE_WARNING, TANK_GUN, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, muzzles, showBoss, topRow } from './world.ts';
 import type { Boss, Cannon, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -20,7 +20,7 @@ interface Particle {
 /** Sharper than this costs speed and can't be seen. */
 const MAX_DENSITY = 2;
 const MAX_PARTICLES = 320;
-const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2, rock: 0.9 };
+const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2, tank: 2.2, rock: 0.9 };
 /** Three thin beams that weave through each other. Length is of one wave, speed is how fast they run up. */
 const WAVES = { beams: 3, length: 190, speed: 420, spread: 70 };
 const WAVE_LINES = [[10, 'rgb(70 255 130 / 0.16)'], [5.5, 'rgb(70 255 130 / 0.38)'], [3.4, '#0b7a38'], [2.2, '#a8ffc4']] as const;
@@ -190,6 +190,8 @@ export class Picture {
       } else if (event.type === 'shell') {
         this.recoil = 1;
         this.shake = Math.max(this.shake, 0.15);
+      } else if (event.type === 'tankShot') {
+        this.blast(event.x, event.y, 0.5);
       } else if (event.type === 'cannonDown') {
         for (let i = 0; i < 5; i++) this.blast(event.x + (Math.random() - 0.5) * 80, event.y + (Math.random() - 0.5) * 70, 1.6, i * 0.1);
         this.blast(event.x, event.y, 4, 0.4);
@@ -269,7 +271,7 @@ export class Picture {
 
     this.drawLandscape(world, scenery);
     if (world.cannon) this.drawCannon(world.cannon, seconds, sprites);
-    for (const enemy of world.enemies) if (enemy.kind === 'ground') this.drawGroundEnemy(enemy, world, sprites);
+    for (const enemy of world.enemies) if (enemy.path === 'ground') this.drawGroundEnemy(enemy, world, sprites);
     this.drawClouds(world, scenery);
     const flakes = FLAKES[this.theme];
     if (flakes && !this.calm) this.drawFlakes(world, flakes);
@@ -278,7 +280,7 @@ export class Picture {
     this.drawImpacts(world, sprites);
     if (world.boss) this.drawBoss(world.boss, world, sprites);
     for (const enemy of world.enemies) {
-      if (enemy.kind === 'ground') continue;
+      if (enemy.kind === 'ground' || enemy.kind === 'tank') continue;
       if (enemy.kind === 'rock') {
         this.sprite(this.rock(enemy, sprites), enemy.x, enemy.y, this.rockAngle(enemy), enemy.flash > 0);
         continue;
@@ -310,7 +312,7 @@ export class Picture {
     if (world.boss) this.drawBeams(world.boss, world);
     this.drawFire(world, sprites);
     // All of these first, so the glow of one shell doesn't cover the other.
-    for (const { x, y, look } of world.bullets) if (look === 'shell') context.drawImage(sprites.pink, x - 34, y - 34, 68, 68);
+    for (const { x, y, radius, look } of world.bullets) if (look === 'shell') context.drawImage(sprites.pink, x - radius * 3.8, y - radius * 3.8, radius * 7.6, radius * 7.6);
     for (const { x, y, radius, look, fuse } of world.bullets) {
       if (look === 'fire') continue;
       if (look === 'crystal' || look === 'spore') {
@@ -324,7 +326,7 @@ export class Picture {
       }
       if (look === 'shell') {
         const shell = sprites.part(look);
-        this.image(shell.image, shell, x, y, 0, 1 + 0.08 * Math.sin(this.time * 40));
+        this.image(shell.image, shell, x, y, 0, (radius / CANNON.radius) * (1 + 0.08 * Math.sin(this.time * 40)));
         continue;
       }
       if (look === 'ice') {
@@ -479,7 +481,7 @@ export class Picture {
     };
     for (const enemy of world.enemies) {
       if (enemy.kind === 'rock') shadow(this.rock(enemy, sprites), enemy.x, enemy.y, this.rockAngle(enemy), 24);
-      else if (enemy.kind !== 'ground') shadow(sprites.enemies[enemy.kind], enemy.x, enemy.y, enemy.kind === 'light' ? enemy.angle : 0, 24, this.wingWidth(enemy));
+      else if (enemy.kind !== 'ground' && enemy.kind !== 'tank') shadow(sprites.enemies[enemy.kind], enemy.x, enemy.y, enemy.kind === 'light' ? enemy.angle : 0, 24, this.wingWidth(enemy));
     }
     if (world.boss && world.boss.kind !== 'kraken' && world.boss.kind !== 'worm') shadow(sprites.boss, world.boss.x, world.boss.y, 0, 34);
     if (world.state !== 'lost') shadow(this.ship(world, sprites), world.ship.x, world.ship.y, 0, 24);
@@ -522,19 +524,28 @@ export class Picture {
   }
 
   private drawGroundEnemy(enemy: Enemy, world: World, sprites: Sprites): void {
+    const isTank = enemy.kind === 'tank';
     if (this.theme === 'ocean') this.drawWake(enemy, sprites);
     if (this.theme === 'desert') this.drawDust(enemy, sprites.dust);
     if (this.theme === 'arctic') this.drawDust(enemy, sprites.snow);
     if (this.theme === 'volcano') {
       this.drawDust(enemy, sprites.ash);
-      const drill = sprites.part((['drill', 'drill2', 'drill3'] as const)[Math.floor(enemy.time * 14) % 3]!);
-      this.image(drill.image, drill, enemy.x - Math.sin(enemy.angle) * 26, enemy.y + Math.cos(enemy.angle) * 26, enemy.angle);
+      if (!isTank) {
+        const drill = sprites.part((['drill', 'drill2', 'drill3'] as const)[Math.floor(enemy.time * 14) % 3]!);
+        this.image(drill.image, drill, enemy.x - Math.sin(enemy.angle) * 26, enemy.y + Math.cos(enemy.angle) * 26, enemy.angle);
+      }
     }
-    const { vehicles } = sprites;
+    const vehicles = isTank ? sprites.tanks : sprites.vehicles;
     const turned = (enemy.driven / (TREADS[this.theme] ?? 1)) % 1;
     this.sprite(vehicles[Math.floor(turned * vehicles.length)]!, enemy.x, enemy.y, enemy.angle, enemy.flash > 0);
     const aim = Math.atan2(enemy.x - world.ship.x, world.ship.y - enemy.y);
-    this.sprite(sprites.turret, enemy.x, enemy.y, aim, enemy.flash > 0);
+    this.sprite(isTank ? sprites.part('tankTurret') : sprites.turret, enemy.x, enemy.y, aim, enemy.flash > 0);
+    if (!world.isCharging(enemy)) return;
+    const { context } = this;
+    const size = 34 * (1 - enemy.nextShot / TANK_GUN.charge);
+    context.globalCompositeOperation = 'lighter';
+    for (const { x, y } of muzzles(enemy, -aim)) context.drawImage(sprites.pink, x - size / 2, y - size / 2, size, size);
+    context.globalCompositeOperation = 'source-over';
   }
 
   /** The ship gets more wings and guns with its firepower. */
@@ -893,7 +904,7 @@ export class Picture {
       const elbow = [x + side * (100 + swing * 5), y + 36] as const;
       const hand = [x + side * (80 + swing * 11), y + 78 + swing * 7] as const;
       this.limb(arm, elbow, hand);
-      this.image(drill.image, drill, hand[0], hand[1] + 20, side * (0.14 - swing * 0.12));
+        this.image(drill.image, drill, hand[0], hand[1] + 20, side * (0.14 - swing * 0.12));
       this.limb(arm, shoulder, elbow, 1.15);
     }
     this.sprite(sprites.boss, x, y, 0, boss.flash > 0);

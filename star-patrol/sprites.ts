@@ -1680,6 +1680,113 @@ const ENEMIES: Record<Theme, Record<'light' | 'medium' | 'heavy' | 'ground', [nu
   mothership: { light: [46, 46, drawBlade], medium: [36, 46, drawSentinel], heavy: [128, 90, drawDestroyer], ground: [42, 48, drawSentry] },
 };
 
+// ---- Super heavy tanks ----
+
+const TRACK = '#272c42';
+
+/** A crawler for the lava: two wide tracks, a dozer blade and hot vents. */
+function drawMagmaTank(context: Context, part: number): void {
+  const track: Points = [[13, -27], [25, -27], [28, -22], [28, 25], [25, 30], [13, 30]];
+  pair(context, track, TRACK, 1.6);
+  treads(context, track, [18, 27], 3.6, '#717a98', part);
+  // The blade, with its arms.
+  pair(context, [[8, -32], [12, -32], [12, -22], [8, -22]], DARK, 1.2, 1);
+  plate(context, [[0, -36], [22, -35], [27, -32], [26, -29], [20, -30], [0, -31]], STEEL, 1.5);
+  plate(context, [[0, -27], [12, -26], [19, -16], [19, 20], [13, 29], [0, 31]], '#e2a233', 2.4);
+  plate(context, [[0, -27], [12, -26], [16, -20], [0, -18]], DARK, 1.3);
+  pair(context, [[14, -12], [22, -12], [23, -9], [23, 4], [20, 7], [14, 7]], '#56505f', 1.4, 1);
+  for (const x of [-10, -4, 2, 8]) {
+    context.fillStyle = TRACK;
+    context.fill(shape([[x - 1, 20], [x + 1.6, 20], [x + 4, 15.4], [x + 1.4, 15.4]]));
+  }
+  panels(context, [[[0, 14.6], [18, 14.6]], [[0, 20.8], [17, 20.8]]]);
+  vents(context, 7, 23, 6, 5, '#ffa22b', 2);
+}
+
+/** An armored train on four trucks, for the rail between the stations. */
+function drawRailTank(context: Context): void {
+  for (const y of [-21, 20]) {
+    pair(context, [[12, y - 9], [23, y - 8], [27, y - 3], [27, y + 4], [23, y + 9], [12, y + 9]], DARK, 1.5, 1);
+    pair(context, [[19, y - 4], [24, y - 3], [24, y + 3], [19, y + 4]], STEEL, 1, 0.8);
+  }
+  plate(context, [[0, -34], [8, -33], [17, -23], [17, 22], [10, 32], [0, 34]], '#69728f', 2.6);
+  plate(context, [[0, -34], [8, -33], [13.6, -26], [0, -23]], LIME, 1.3, 1);
+  pair(context, [[14, -13], [22, -10], [22, 10], [14, 13]], '#4d556f', 1.6, 1);
+  paint(context, [[16, -7], [19.6, -5.6], [19.6, 5.6], [16, 7]], VIOLET);
+  plate(context, [[0, 27], [9, 26], [6, 32], [0, 33]], VIOLET, 1.1, 0.9);
+  panels(context, [[[0, 15], [17, 15]], [[0, -17], [16, -17]]]);
+  vents(context, 7, 18, 6, 5, '#7ff0ff', 2);
+}
+
+/** A mine train that carries its armor: plates of ore steel, and crystals in the back. */
+function drawOreTank(context: Context): void {
+  for (const y of [-31, 31]) plate(context, [[0, y - 4], [11, y - 4], [14, y], [11, y + 4], [0, y + 4]], DARK, 1.4, 1);
+  pair(context, [[16, -25], [24, -21], [26, -12], [26, -2], [16, -1]], PINE, 1.6);
+  pair(context, [[16, 1], [26, 2], [26, 14], [24, 22], [16, 26]], PINE, 1.6);
+  plate(context, [[0, -32], [14, -31], [19, -24], [19, 25], [14, 32], [0, 33]], ORANGE, 2.6);
+  plate(context, [[0, -32], [14, -31], [16.6, -27], [0, -24]], DARK, 1.2, 1);
+  plate(context, [[0, 15], [14, 15], [14, 28], [0, 29]], '#3b2f3a', 1.6);
+  for (const [x, y, size] of [[-9, 20, 4], [-1, 19, 4.4], [8, 21, 4.2], [-5, 25, 3.6], [4, 25.4, 3.8]] as const) {
+    armor(context, shape([[x - size, y], [x - size * 0.3, y - size], [x + size, y - size * 0.4], [x + size * 0.7, y + size * 0.8], [x - size * 0.5, y + size]]), '#57c7d8', 1, 0.7);
+  }
+  panels(context, [[[0, -17], [19, -17]], [[21, -20], [21, -4]], [[21, 5], [21, 20]]]);
+}
+
+/** Eight large wheels, each with its own guard. */
+function drawMoonTank(context: Context, part: number): void {
+  for (const y of [-25, -8.4, 8.4, 25]) {
+    const wheel: Points = [[14, y - 7], [25, y - 7], [28, y - 4.6], [28, y + 4.6], [25, y + 7], [14, y + 7]];
+    pair(context, wheel, STEEL, 1.4, 1);
+    treads(context, wheel, [19, 27], 4, DARK, part);
+  }
+  plate(context, [[0, -34], [10, -32], [18, -22], [18, 22], [11, 32], [0, 34]], MAGENTA, 2.6);
+  plate(context, [[0, -34], [10, -32], [14, -27], [0, -22]], NIGHT, 1.4, 1);
+  pair(context, [[14, -17], [21, -14], [21, -3], [14, -1]], NIGHT, 1.3, 1);
+  pair(context, [[14, 1], [21, 3], [21, 14], [14, 17]], NIGHT, 1.3, 1);
+  panels(context, [[[0, 16], [17, 16]]]);
+  vents(context, 7, 20, 6, 7, '#8ff4ff', 2);
+}
+
+/** A giant wood louse: shells over shells, and bark with treads below. */
+function drawJungleTank(context: Context, part: number): void {
+  const feet: Points = [[14, -28], [24, -28], [28, -22], [28, 22], [24, 29], [14, 29]];
+  pair(context, feet, BARK, 1.6);
+  treads(context, feet, [19, 27], 5, '#8d7fb4', part);
+  plate(context, [[0, -36], [9, -33], [16, -23], [0, -18]], AMBER, 1.8);
+  for (const [y, width] of [[-20, 17], [-6, 21], [8, 21], [21, 17]] as const) plate(context, [[0, y - 9], [width * 0.75, y - 8], [width, y + 1], [width * 0.85, y + 8], [0, y + 10]], LEAF, 2.3);
+  for (const y of [-6, 8]) pair(context, [[14, y - 3], [18, y - 1], [17, y + 4], [13.6, y + 3]], AMBER, 1, 0.8);
+  plate(context, [[0, 27], [9, 28], [6, 33], [0, 34]], AMBER, 1.4);
+}
+
+/** The guard of the mothership: four separate tracks under black and red armor. */
+function drawMothershipTank(context: Context, part: number): void {
+  for (const [top, bottom] of [[-32, -4], [4, 32]] as const) {
+    const track: Points = [[13, top], [24, top], [28, top + 5], [28, bottom - 5], [24, bottom], [13, bottom]];
+    pair(context, track, '#232636', 1.6);
+    treads(context, track, [19, 27], 3.8, '#747995', part);
+  }
+  plate(context, [[0, -33], [11, -30], [18, -17], [18, 17], [11, 30], [0, 33]], COAL, 2.6);
+  pair(context, [[9, -26], [20, -16], [23, -5], [23, 5], [20, 16], [11, 24], [14, 0]], CRIMSON, 1.8);
+  plate(context, [[0, -33], [9, -30.6], [7, -22], [0, -19]], BONE, 1.3, 1);
+  plate(context, [[0, 25], [7, 24], [5, 31], [0, 32]], BONE, 1.1, 0.9);
+  panels(context, [[[18, -12], [18, 12]]]);
+  vents(context, 6, 17, 5, 7, '#ff8ad8', 3);
+}
+
+/** The same double barrel everywhere, so it is clear what is coming. */
+function drawTankTurret(context: Context): void {
+  guns(context, 6, -36, -6, 2.3);
+  pair(context, [[2.6, -15], [9.4, -15], [9.4, -7], [2.6, -7]], DARK, 1.2, 0.9);
+  plate(context, [[0, -12], [9, -11], [14, -3], [13, 7], [8, 13], [0, 14]], '#a23d3a', 2.3);
+  panels(context, [[[0, -5], [12, -5]]]);
+  armor(context, oval(0, 4, 4.6), '#a23d3a', 1.2, 0.9);
+}
+
+/** From mission 5 on. */
+const TANKS: Partial<Record<Theme, (context: Context, part: number) => void>> = {
+  volcano: drawMagmaTank, orbit: drawRailTank, asteroids: drawOreTank, moon: drawMoonTank, jungle: drawJungleTank, mothership: drawMothershipTank,
+};
+
 /** How far a vehicle drives before its treads look the same again. Without one nothing turns. */
 export const TREADS: Partial<Record<Theme, number>> = { earth: 4, desert: 3.6, arctic: 3.6, volcano: 3.6, moon: 4, jungle: 5, mothership: 3.8 };
 const TREAD_STEPS = 8;
@@ -1746,6 +1853,7 @@ const PARTS = {
   queenWing: [224, 76, drawQueenWing],
   queenTail: [50, 30, drawQueenTail],
   spore: [28, 28, drawSpore],
+  tankTurret: [32, 76, drawTankTurret, true],
   hullGun: [62, 54, drawHullGun, true],
   barrel: [18, 68, drawBarrel, true],
   shell: [28, 28, drawShell],
@@ -1769,12 +1877,15 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
     const [width, height, draw] = ENEMIES[theme][kind];
     return create(width, height, scale, (context) => draw(context, part), true);
   };
+  const tank = TANKS[theme];
+  const positions = TREADS[theme] ? TREAD_STEPS : 1;
   return {
     /** One for each step of firepower. */
     ships: [1, 2, 3, 4, 5].map((power) => createShip(power, scale)),
     enemies: { light: enemy('light'), medium: enemy('medium'), heavy: enemy('heavy'), ground: enemy('ground') },
     /** The ground enemy with its treads in every position. */
-    vehicles: Array.from({ length: TREADS[theme] ? TREAD_STEPS : 1 }, (_, i) => enemy('ground', i / TREAD_STEPS)),
+    vehicles: Array.from({ length: positions }, (_, i) => enemy('ground', i / TREAD_STEPS)),
+    tanks: tank ? Array.from({ length: positions }, (_, i) => create(60, 76, scale, (context) => tank(context, i / TREAD_STEPS), true)) : [],
     /** Made when it is needed for the first time. */
     part: (name: keyof typeof PARTS): Sprite => {
       let sprite = parts.get(name);

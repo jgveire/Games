@@ -87,6 +87,7 @@ export interface Controls {
 export type GameEvent =
   | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'zap' | 'wave' | 'charge' | 'shell' }
   | { type: 'cannonDown' | 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
+  | { type: 'tankShot'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
 
@@ -112,6 +113,8 @@ export const CANNON = {
   /** The ends of its barrels, and how fast the shells are. */
   reach: 52, side: 11, speed: 1.9, radius: 9,
 };
+/** The double barrel of a super heavy tank. Its shells go through a shield too, but are smaller and slower. */
+export const TANK_GUN = { reach: 36, side: 6, speed: 1.15, radius: 7, charge: 0.5 };
 /** How far above the screen it already exists. */
 const CANNON_ABOVE = 70;
 /** How fast a spore turns towards the ship. */
@@ -145,6 +148,7 @@ const ENEMIES: Record<Kind, { health: number; width: number; height: number; poi
   medium: { health: 12, width: 26, height: 22, points: 150, reload: 1.5 },
   heavy: { health: 55, width: 58, height: 30, points: 500, reload: 1.35 },
   ground: { health: 7, width: 18, height: 20, points: 120, reload: 1.9 },
+  tank: { health: 20, width: 26, height: 30, points: 400, reload: 2.8 },
   rock: { health: 9, width: 24, height: 24, points: 80, reload: Infinity },
 };
 export const BOSSES: Record<BossKind, { width: number; height: number; y: number; points: number }> = {
@@ -242,6 +246,13 @@ export function bossUp({ dive }: Boss): number {
     : time < DIVE.back ? 1 - (time - DIVE.leaves) / 0.5 : (time - DIVE.back) / (DIVE.ends - DIVE.back);
   return Math.max(0, Math.min(1, part));
 }
+/** The ends of the barrels of a tank that points this way; 0 is down. */
+export const muzzles = ({ x, y }: Place, angle: number): Place[] =>
+  [-TANK_GUN.side, TANK_GUN.side].map((side) => ({
+    x: x + Math.sin(angle) * TANK_GUN.reach + Math.cos(angle) * side,
+    y: y + Math.cos(angle) * TANK_GUN.reach - Math.sin(angle) * side,
+  }));
+
 /** A boss to look at, with everything around it, for the briefing. */
 export const showBoss = (kind: BossKind, x: number, y: number): Boss => ({
   kind, x, y, time: 1.2, health: 1, maxHealth: 1, angry: false, nextAttack: 9, attack: 0, flash: 0,
@@ -538,7 +549,7 @@ export class World {
     const bullets = this.bullets.filter((other) => Math.hypot(other.x - x, other.y - y) < other.radius + SHIP_RADIUS);
     const isShell = bullets.some(({ look }) => look === 'shell');
     // Ground enemies are far below.
-    const enemy = this.enemies.find((other) => other.kind !== 'ground' && this.touches(other, ENEMIES[other.kind], SHIP_RADIUS, 0.8));
+    const enemy = this.enemies.find((other) => other.path !== 'ground' && this.touches(other, ENEMIES[other.kind], SHIP_RADIUS, 0.8));
     const boss = this.boss && bossUp(this.boss) > OUT_OF_REACH && this.touches(this.boss, BOSSES[this.boss.kind], SHIP_RADIUS, 0.8);
     const guard = this.boss && guardsAround(this.boss).some((other) => other.health > 0 && Math.hypot(other.x - x, other.y - y) < GUARDS[this.boss!.kind]!.size * 0.8 + SHIP_RADIUS);
     const beam = this.beams.some((other) => this.isInBeam(other));
@@ -603,7 +614,8 @@ export class World {
     });
   }
 
-  private create({ kind, path, count, spread, scatter, mirror = false, drop }: Wave, index = 0): Enemy {
+  private create({ kind: usual, path, count, spread, scatter, mirror = false, tanks, drop }: Wave, index = 0): Enemy {
+    const kind = tanks?.includes(index) ? 'tank' : usual;
     return {
       kind, path, time: 0, mirror,
       offset: scatter ? (this.random() - 0.5) * (WIDTH - 60) : spread ? (index - (count - 1) / 2) * spread : 0,
@@ -620,8 +632,8 @@ export class World {
       const y = -40 - this.distance;
       enemy.x = groundX(theme, y);
       enemy.y = -40;
-      // On the rail, or anywhere in the free space.
-      if (!RAILS[theme]) enemy.x += (this.random() - 0.5) * 40;
+      // On the rail, or anywhere in the free space; a large tank needs all of it.
+      if (!RAILS[theme] && enemy.kind !== 'tank') enemy.x += (this.random() - 0.5) * 40;
     }
     this.enemies.push(enemy);
   }
@@ -641,11 +653,28 @@ export class World {
       enemy.y = newY;
     }
     enemy.nextShot -= dt;
-    // Not from behind or beside the ship: that can't be seen coming.
-    if (enemy.nextShot > 0 || enemy.y < 10 || enemy.y > this.ship.y - 130 || this.state === 'won') return;
+    if (enemy.nextShot > 0 || !this.canAim(enemy) || this.state === 'won') return;
     enemy.nextShot = ENEMIES[enemy.kind].reload * this.settings.reload * (0.8 + this.random() * 0.4);
-    if (enemy.kind === 'heavy') this.fan(enemy, 5, 0.26);
+    if (enemy.kind === 'tank') this.fireTank(enemy);
+    else if (enemy.kind === 'heavy') this.fan(enemy, 5, 0.26);
     else if (enemy.kind !== 'light' || this.random() < 0.7) this.aim(enemy);
+  }
+
+  /** Not from behind or beside the ship: that can't be seen coming. */
+  private canAim({ y }: Enemy): boolean {
+    return y >= 10 && y <= this.ship.y - 130;
+  }
+
+  /** Its barrels light up just before it fires. */
+  isCharging(enemy: Enemy): boolean {
+    return enemy.kind === 'tank' && enemy.nextShot < TANK_GUN.charge && this.canAim(enemy);
+  }
+
+  /** Two shells side by side. */
+  private fireTank(tank: Enemy): void {
+    const angle = this.aimAngle(tank);
+    for (const muzzle of muzzles(tank, angle)) this.shoot(muzzle, angle, TANK_GUN.speed, TANK_GUN.radius, 'shell');
+    this.events.push({ type: 'tankShot', x: tank.x + Math.sin(angle) * TANK_GUN.reach, y: tank.y + Math.cos(angle) * TANK_GUN.reach });
   }
 
   /** Slowly over the ground, around whatever is in the way; it stops where it can't get through. */
@@ -664,13 +693,14 @@ export class World {
     }
     // To the side with the most space, in time.
     const ahead = (side: number): number => spaceAt(theme, enemy.x + side, y + 45);
-    const wanted = ahead(0) > 30 ? 0 : ahead(8) > ahead(-8) ? -0.6 : 0.6;
+    const [wide, narrow] = enemy.kind === 'tank' ? [40, 25] : [30, 18];
+    const wanted = ahead(0) > wide ? 0 : ahead(8) > ahead(-8) ? -0.6 : 0.6;
     const angle = enemy.angle + Math.max(-0.5 * dt, Math.min(0.5 * dt, wanted - enemy.angle));
     const x = Math.max(28, Math.min(WIDTH - 28, enemy.x - Math.sin(angle) * way));
     const next = y + Math.cos(angle) * way;
     enemy.angle = angle;
     const space = spaceAt(theme, x, next);
-    if (space < 18 && space < spaceAt(theme, enemy.x, y)) return;
+    if (space < narrow && space < spaceAt(theme, enemy.x, y)) return;
     enemy.x = x;
     enemy.y += next - y;
     enemy.driven += way;
@@ -817,7 +847,7 @@ export class World {
     }
     this.beams = this.beams.filter((beam) => beam.time < BEAM_WARNING + BEAM_SECONDS);
 
-    if (this.state === 'flying' && !this.arrivals.length && !this.enemies.some((enemy) => enemy.kind !== 'ground')) {
+    if (this.state === 'flying' && !this.arrivals.length && !this.enemies.some((enemy) => enemy.path !== 'ground')) {
       this.enter('warning');
       this.events.push({ type: 'warning' });
     } else if (this.state === 'warning' && this.stateTime > WARNING_SECONDS && !this.boss) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
+import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASERS, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, TANK_GUN, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, shipAfter, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -650,10 +650,11 @@ test('tanks drive slowly over the map, and never into the water or a building', 
     let driven = 0;
     let count = 0;
     for (let distance = 0; distance < 1200; distance += 15) {
-      for (const aside of [-20, 0, 20]) {
+      // A super heavy tank always starts in the middle of the free space, and needs more of it.
+      for (const aside of [-20, 0, 20, ...(level >= 4 ? [undefined] : [])]) {
         const world = newWorld({ level });
         world.distance = distance;
-        const tank = enemyAt(groundX(theme, -40 - distance) + (RAILS[theme] ? 0 : aside), -40);
+        const tank = enemyAt(groundX(theme, -40 - distance) + (RAILS[theme] ? 0 : aside ?? 0), -40, { kind: aside === undefined ? 'tank' : 'ground' });
         world.enemies = [tank];
         for (let time = 0; time < 11; time += 0.05) {
           world.time = 0;
@@ -661,7 +662,7 @@ test('tanks drive slowly over the map, and never into the water or a building', 
           world.step(0.05, idle);
           const y = tank.y - world.distance;
           if (RAILS[theme]) assert.ok(Math.abs(tank.x - RAILS[theme](y)) < 1, `off the rail at ${y}`);
-          else assert.ok(spaceAt(theme, tank.x, y) > 15, `${theme}: ${spaceAt(theme, tank.x, y)} at ${y}`);
+          else assert.ok(spaceAt(theme, tank.x, y) > (aside === undefined ? 22 : 15), `${theme}: ${spaceAt(theme, tank.x, y)} at ${y}`);
         }
         driven += tank.driven;
         count++;
@@ -669,6 +670,34 @@ test('tanks drive slowly over the map, and never into the water or a building', 
     }
     assert.ok(driven / count > 80, `${theme}: ${driven / count}`);
   });
+});
+
+test('super heavy tanks come from mission 5 on, and more of them later', () => {
+  const counts = LEVELS.map(({ waves }) => waves.reduce((sum, { kind, count, tanks = [] }) => {
+    assert.ok(!tanks.length || kind === 'ground');
+    return sum + tanks.filter((index) => index < count).length;
+  }, 0));
+  assert.deepEqual(counts, [0, 0, 0, 0, 2, 2, 3, 3, 4, 4]);
+});
+
+test('a super heavy tank fires two shells side by side, that no shield stops', () => {
+  const world = newWorld({ level: 4 });
+  world.time = 0;
+  world.ship.x = 200;
+  world.enemies = [enemyAt(200, 200, { kind: 'tank', health: 20, nextShot: 0.3 })];
+  assert.ok(world.isCharging(world.enemies[0]!));
+  const events = run(world, 0.4, idle);
+  assert.equal(events.filter(({ type }) => type === 'tankShot').length, 1);
+  assert.equal(world.bullets.length, 2);
+  const [left, right] = world.bullets;
+  assert.ok(Math.abs(Math.abs(left!.x - right!.x) - 2 * TANK_GUN.side) < 1);
+  assert.deepEqual([left!.vx, left!.vy, left!.look], [right!.vx, right!.vy, 'shell']);
+  world.safe = 0;
+  world.hasShield = true;
+  const { lives } = world;
+  world.bullets = [{ ...left!, x: world.ship.x, y: world.ship.y }];
+  world.step(0.01, idle);
+  assert.deepEqual([world.lives, world.hasShield], [lives - 1, false]);
 });
 
 test('a later level starts with more firepower', () => {
