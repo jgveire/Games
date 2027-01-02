@@ -1580,6 +1580,7 @@ function drawMissile(context: Context): void {
 const PICKUPS: Record<PickupKind, { color: string; sign: string; isFilled?: boolean }> = {
   power: { color: '#f58a1f', sign: 'M-5 1 0-5 5 1M-5 6 0 0 5 6' },
   missiles: { color: '#16a35c', sign: 'M0-10.4C1.1-8.8 1.5-7.6 1.5-6.2V2.3L4.8 5.3V7.4H1.5L1.9 8.8H-1.9L-1.5 7.4H-4.8V5.3L-1.5 2.3V-6.2C-1.5-7.6-1.1-8.8 0-10.4z', isFilled: true },
+  laser: { color: '#8a3fe0', sign: 'M0-3.5V9M0-9.5V-8.5M-6.5-3.5H-5M5-3.5H6.5M-4.8-8.3-4-7.5M4.8-8.3 4-7.5M-4.8 1.3-4 .5M4.8 1.3 4 .5' },
   shield: { color: '#2f7df0', sign: 'M0-7 6-4V0C6 4 3 6 0 8-3 6-6 4-6 0V-4z' },
 };
 
@@ -1774,6 +1775,7 @@ export function createSprites(theme: Theme, bossKind: BossKind, scale: number) {
       power: createPickup('power', scale),
       shield: createPickup('shield', scale),
       missiles: createPickup('missiles', scale),
+      laser: createPickup('laser', scale),
     },
     missile: create(16, 26, scale, drawMissile),
     bullet: bullet(scale),

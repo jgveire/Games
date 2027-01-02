@@ -85,7 +85,7 @@ export interface Controls {
 
 /** What happened, for the sounds and effects. */
 export type GameEvent =
-  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'charge' | 'shell' }
+  | { type: 'shot' | 'warning' | 'angry' | 'lost' | 'won' | 'strike' | 'laser' | 'missile' | 'zap' | 'charge' | 'shell' }
   | { type: 'cannonDown' | 'missileHit' | 'spark' | 'crack' | 'hurt' | 'shieldLost' | 'bossDown' | 'impact' | 'geyser' | 'burst'; x: number; y: number }
   | { type: 'boom'; x: number; y: number; kind: Kind }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind };
@@ -184,6 +184,10 @@ const MISSILE = {
   /** How fast it turns, and how long it keeps looking for an enemy. */
   turn: 4.5, steers: 1.8,
 };
+/** How long you have the laser after picking it up. */
+export const LASER_SECONDS = 8;
+/** Goes through everything, about twice as strong as the best guns. */
+export const LASER = { interval: 0.12, damage: 7.2, halfWidth: 9, nose: 24 };
 const BULLET_SPEED = 180;
 const KEY_SPEED = 270;
 const SAFE_SECONDS = 2.5;
@@ -266,6 +270,9 @@ export class World {
   missiles: Missile[] = [];
   /** Seconds left of having missiles. */
   missileTime = 0;
+  /** Seconds left of having the laser; never together with missiles. */
+  laserTime = 0;
+  isLaserOn = false;
   bullets: Bullet[] = [];
   pickups: Pickup[] = [];
   strikes: Strike[] = [];
@@ -292,6 +299,7 @@ export class World {
   private events: GameEvent[] = [];
   private reload = 0;
   private missileReload = 0;
+  private laserReload = 0;
   private stateTime = 0;
 
   constructor({ level, difficulty, power = startPower(level), random = Math.random }: Start) {
@@ -333,7 +341,8 @@ export class World {
     this.safe = Math.max(0, this.safe - dt);
     this.moveShip(dt, controls);
     this.reload = Math.max(0, this.reload - dt);
-    if (controls.fire && !this.reload && this.state !== 'won') this.fire();
+    this.useLaser(dt, controls.fire);
+    if (controls.fire && !this.isLaserOn && !this.reload && this.state !== 'won') this.fire();
     this.launchMissiles(dt, controls.fire);
 
     while (this.arrivals[0] && this.arrivals[0].at <= this.time) this.arrive(this.arrivals.shift()!.enemy);
@@ -400,6 +409,57 @@ export class World {
     this.events.push({ type: 'missile' });
   }
 
+  /** Takes the place of the guns, and stands still just like the missiles while the boss comes in. */
+  private useLaser(dt: number, isFiring: boolean): void {
+    this.laserReload = Math.max(0, this.laserReload - dt);
+    this.isLaserOn = isFiring && this.laserTime > 0 && this.state !== 'won';
+    if (this.state !== 'warning' && this.state !== 'won') this.laserTime = Math.max(0, this.laserTime - dt);
+    if (!this.isLaserOn) return;
+    // The heavy shells of the cannon go through it.
+    this.bullets = this.bullets.filter((bullet) => {
+      if (bullet.look === 'shell' || !this.isInLaser(bullet, bullet.radius, bullet.radius)) return true;
+      this.events.push({ type: 'spark', x: bullet.x, y: bullet.y });
+      return false;
+    });
+    if (this.laserReload) return;
+    this.laserReload = LASER.interval;
+    this.events.push({ type: 'zap' });
+    this.burn();
+  }
+
+  private isInLaser({ x, y }: Place, width: number, height: number): boolean {
+    return Math.abs(x - this.ship.x) < width + LASER.halfWidth && y + height > 0 && y < this.ship.y - LASER.nose;
+  }
+
+  /** Hurts everything in the laser at once. */
+  private burn(): void {
+    const { boss, cannon, ship } = this;
+    const spark = (place: Place, width: number, height: number): void => {
+      this.events.push({ type: 'spark', x: Math.max(place.x - width, Math.min(place.x + width, ship.x)), y: place.y + height * 0.5 });
+    };
+    for (const enemy of [...this.enemies]) {
+      const { width, height } = ENEMIES[enemy.kind];
+      if (!this.isInLaser(enemy, width, height)) continue;
+      spark(enemy, width, height);
+      this.damage(enemy, LASER.damage);
+    }
+    if (cannon && this.isCannonOn && this.isInLaser(cannon, CANNON.size, CANNON.size)) {
+      spark(cannon, CANNON.size, CANNON.size);
+      this.damageCannon(cannon, LASER.damage);
+    }
+    if (!boss || this.state !== 'boss') return;
+    const isProtected = hasBubble(boss);
+    const size = GUARDS[boss.kind]?.size ?? 0;
+    for (const guard of guardsAround(boss)) if (guard.health > 0 && this.isInLaser(guard, size, size)) this.hitGuard(boss, guard, LASER.damage);
+    const { width, height } = BOSSES[boss.kind];
+    if (isProtected) {
+      if (this.isInLaser(boss, BUBBLE_SIZE, BUBBLE_SIZE)) boss.bubbleHit = LASER.interval;
+    } else if (bossUp(boss) > OUT_OF_REACH && this.isInLaser(boss, width, height)) {
+      spark(boss, width, height);
+      this.damageBoss(boss, LASER.damage);
+    }
+  }
+
   /** Returns whether it still flies. */
   private moveMissile(missile: Missile, dt: number): boolean {
     missile.time += dt;
@@ -462,6 +522,7 @@ export class World {
     this.lives--;
     this.power = Math.max(1, this.power - 1);
     this.missileTime = 0;
+    this.laserTime = 0;
     this.safe = SAFE_SECONDS;
     this.events.push({ type: 'hurt', x, y });
     if (!this.lives) {
@@ -671,8 +732,11 @@ export class World {
     const isFull = kind === 'power' ? this.power === MAX_POWER : kind === 'shield' && this.hasShield;
     if (isFull) this.score += 500;
     else if (kind === 'power') this.power++;
-    else if (kind === 'missiles') this.missileTime = MISSILE_SECONDS;
-    else this.hasShield = true;
+    else if (kind === 'missiles' || kind === 'laser') {
+      // One special weapon at a time: the newest.
+      this.missileTime = kind === 'missiles' ? MISSILE_SECONDS : 0;
+      this.laserTime = kind === 'laser' ? LASER_SECONDS : 0;
+    } else this.hasShield = true;
     this.events.push({ type: 'pickup', x, y, kind });
   }
 

@@ -6,7 +6,7 @@ import { getScenery } from './scenery.ts';
 import type { Scenery } from './scenery.ts';
 import { TREADS, createSprites, recolor } from './sprites.ts';
 import type { Sprite, Sprites } from './sprites.ts';
-import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, showBoss, topRow } from './world.ts';
+import { BEAM_HALF_WIDTH, BEAM_WARNING, BUBBLE_SIZE, CANNON, DIVE, DIVE_SIZE, GEYSER_SECONDS, IMPACT_SIZE, IMPACT_WARNING, LASER, STRIKE_SECONDS, STRIKE_WARNING, WIDTH, beamAngle, bossUp, guardsAround, hasBubble, showBoss, topRow } from './world.ts';
 import type { Boss, Cannon, Enemy, GameEvent, World } from './world.ts';
 
 interface Particle {
@@ -22,6 +22,7 @@ interface Particle {
 const MAX_DENSITY = 2;
 const MAX_PARTICLES = 320;
 const BLASTS = { light: 1, medium: 1.5, heavy: 3, ground: 1.2, rock: 0.9 };
+const LASER_COLORS = { glow: '190 110 255', edge: '#3d1180', color: '#a04cff', core: '#f7edff' };
 const CLOUD_DISTANCE = 460;
 /** The Earth and the stars are much farther away than the stations and asteroids. */
 const FAR_SPEED = 0.3;
@@ -294,7 +295,10 @@ export class Picture {
     }
     for (const shot of world.shots) context.drawImage(sprites.shot, shot.x - 5, shot.y - 16, 10, 32);
     this.drawMissiles(world, seconds, sprites);
-    if (world.state !== 'lost') this.drawShip(world, sprites);
+    if (world.state !== 'lost') {
+      if (world.isLaserOn) this.drawLaser(world);
+      this.drawShip(world, sprites);
+    }
     context.globalCompositeOperation = 'lighter';
     this.drawParticles('fire');
     context.globalCompositeOperation = 'source-over';
@@ -1142,6 +1146,29 @@ export class Picture {
       context.fillStyle = color;
       context.fillRect(x - (wide * size) / 2, 0, wide * size, height);
     }
+  }
+
+  /** From the nose of the ship to the top of the screen. */
+  private drawLaser({ ship }: World): void {
+    const { context } = this;
+    const bottom = ship.y - LASER.nose;
+    const wide = LASER.halfWidth * 2 * (this.calm ? 1 : 0.92 + Math.random() * 0.16);
+    const { glow, edge, color, core } = LASER_COLORS;
+    for (const [size, style] of [[2.4, `rgb(${glow} / 0.16)`], [1.6, `rgb(${glow} / 0.34)`], [1, edge], [0.82, color], [0.4, core]] as const) {
+      const width = wide * size;
+      context.fillStyle = style;
+      context.beginPath();
+      context.moveTo(ship.x - width / 2, -20);
+      context.lineTo(ship.x + width / 2, -20);
+      // Narrow at the nose.
+      context.lineTo(ship.x + width / 2, bottom - 14);
+      context.quadraticCurveTo(ship.x + width / 2, bottom, ship.x, bottom + 5);
+      context.quadraticCurveTo(ship.x - width / 2, bottom, ship.x - width / 2, bottom - 14);
+      context.fill();
+    }
+    // Energy that runs up through it.
+    context.fillStyle = 'rgb(255 255 255 / 0.75)';
+    for (let y = bottom - 20 - ((this.time * 900) % 90); y > -30; y -= 90) context.fillRect(ship.x - wide * 0.34, y, wide * 0.68, 12);
   }
 
   private drawMissiles({ missiles }: World, seconds: number, { missile: sprite, exhaust }: Sprites): void {

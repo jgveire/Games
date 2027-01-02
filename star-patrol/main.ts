@@ -10,7 +10,7 @@ import { knowsHelp, loadDifficulty, loadResults, openLevel, saveDifficulty, save
 import { createPreview } from './scenery.ts';
 import { createPickup, createShip } from './sprites.ts';
 import { TEXTS } from './texts.ts';
-import { MAX_POWER, MISSILE_SECONDS, WIDTH, World } from './world.ts';
+import { LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, WIDTH, World } from './world.ts';
 import type { Difficulty, GameEvent } from './world.ts';
 
 /** The ship moves a bit more than the finger, so the thumb can reach every corner. */
@@ -38,6 +38,8 @@ const SOUNDS: Record<Exclude<GameEvent['type'], 'boom' | 'spark'>, Note[]> = {
   shell: [boom(380, 0.7, 2.6), boom(1500, 0.2, 1)],
   cannonDown: [0, 0.15, 0.3].map((at) => boom(600, 0.4, 2, at)).concat(boom(350, 1.3, 3.5, 0.4)),
   missile: [boom(1700, 0.3, 0.5)],
+  // Long enough to become one sound while it is on.
+  zap: [...notes([165], 0, 0.17, 0.5), boom(2600, 0.16, 0.16)],
   missileHit: [boom(800, 0.3, 1.1)],
   pickup: notes([523, 659, 784], 0.07, 0.15),
   shieldLost: notes([600, 300], 0.08, 0.2),
@@ -87,7 +89,7 @@ let dragX = 0;
 let dragY = 0;
 let shown = '';
 let shownLives = -1;
-let shownMissiles = 0;
+let shownWeapon = '';
 let messageTimer = 0;
 
 
@@ -100,9 +102,9 @@ function resize(): void {
   world.resize(canvas.clientWidth, canvas.clientHeight);
   // Resizing wipes the canvas, so draw at once instead of in the next frame.
   picture.draw(world, 0);
+  fitTitle();
 }
 
-  fitTitle();
 // ---- Running ----
 
 function run(time: number): void {
@@ -248,13 +250,11 @@ function showPanel(isBest = false): void {
   if (isLevels) updateLevels();
   showStatus();
   panel.hidden = false;
+  fitTitle();
   find('#content').scrollTop = 0;
   if (!isLevels) (goButton.hidden ? allLevelsButton : goButton).focus({ preventScroll: true });
-  fitTitle();
 }
 
-/** A button with a small picture of the landscape. */
-function createLevel(level: number): void {
 /** Makes a long title smaller so it stays on one line, unless it would get too small to read well. */
 function fitTitle(): void {
   if (panel.hidden) return;
@@ -270,6 +270,8 @@ function fitTitle(): void {
   if (width > space) title.style.fontSize = `max(0.9rem, ${(parseFloat(fontSize) * space) / width - 0.1}px)`;
 }
 
+/** A button with a small picture of the landscape. */
+function createLevel(level: number): void {
   const { theme } = LEVELS[level]!;
   const button = document.createElement('button');
   button.type = 'button';
@@ -285,7 +287,7 @@ async function load(): Promise<void> {
   const loading = find('#loading');
   const progress = find('#progress');
   find('#loading-ship').append(createShip(MAX_POWER, 4).image);
-  find('#missiles').prepend(createPickup('missiles', 3).image);
+  for (const kind of ['missiles', 'laser'] as const) find(`#${kind}`).prepend(createPickup(kind, 3).image);
   const steps = [
     ...LEVELS.map((_, level) => () => createLevel(level)),
     showPickups,
@@ -352,19 +354,22 @@ function showLives(): void {
   lives.replaceChildren(...Array.from({ length: world.lives }, () => createShip(1, 1.5).white));
 }
 
-/** How long the missiles last, as a bar that gets shorter. */
-function showMissiles(): void {
-  const left = Math.ceil(world.missileTime * 20) / 20;
-  if (left === shownMissiles) return;
-  shownMissiles = left;
-  const missiles = find('#missiles');
-  missiles.hidden = !left;
-  missiles.classList.toggle('ending', left <= 2);
-  (missiles.querySelector('i') as HTMLElement).style.transform = `scaleX(${left / MISSILE_SECONDS})`;
+/** How long the missiles or the laser last, as a bar that gets shorter. */
+function showWeapon(): void {
+  const times = { missiles: world.missileTime / MISSILE_SECONDS, laser: world.laserTime / LASER_SECONDS };
+  const now = Object.values(times).map((part) => part.toFixed(3)).join();
+  if (now === shownWeapon) return;
+  shownWeapon = now;
+  for (const [kind, part] of Object.entries(times)) {
+    const weapon = find(`#${kind}`);
+    weapon.hidden = !part;
+    weapon.classList.toggle('ending', part <= 0.2);
+    weapon.querySelector('i')!.style.transform = `scaleX(${part})`;
+  }
 }
 
 function showStatus(): void {
-  showMissiles();
+  showWeapon();
   // The page only changes when something did, not in every frame.
   const { boss } = world;
   const now = [world.score, world.lives, world.power, boss?.health, state].join();

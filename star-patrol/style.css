@@ -102,13 +102,13 @@ header > .round {
   pointer-events: none;
 }
 
-#missiles { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-#missiles[hidden] { display: none; }
-#missiles canvas { width: 26px; margin-left: -4px; }
-#missiles b { width: 70px; height: 9px; padding: 2px; border-radius: 2px; background: rgb(8 12 24 / 0.7); transform: skewX(-14deg); }
-#missiles i { display: block; height: 100%; background: #3ddc84; transform-origin: left; }
-#missiles.ending { animation: blink 0.25s infinite alternate; }
-@media (prefers-reduced-motion: reduce) { #missiles.ending { animation: none; } }
+.weapon { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.weapon canvas { width: 26px; margin-left: -4px; }
+.weapon b { width: 70px; height: 9px; padding: 2px; border-radius: 2px; background: rgb(8 12 24 / 0.7); transform: skewX(-14deg); }
+.weapon i { display: block; height: 100%; background: #3ddc84; transform-origin: left; }
+#laser i { background: #b06bff; }
+.weapon.ending { animation: blink 0.25s infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .weapon.ending { animation: none; } }
 #power { display: flex; align-items: end; gap: 3px; margin-bottom: 8px; }
 #power i { width: 9px; height: 15px; border-radius: 2px; background: rgb(8 12 24 / 0.6); transform: skewX(-14deg); }
 #power .on { background: #ffb13d; }
@@ -227,9 +227,10 @@ dialog h2 { flex: none; align-self: center; width: calc((100% - 20px) * 0.88); m
 #levels button:disabled canvas { filter: grayscale(1) brightness(0.45); }
 
 #help p { color: var(--text-soft); text-align: center; }
-#help ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
-#help li { display: grid; gap: 2px; justify-items: center; align-content: start; text-align: center; color: var(--text); font-size: 0.8125rem; font-weight: 600; }
-#help canvas { width: 48px; }
+#help ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+#help li { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 0.875rem; font-weight: 600; }
+#help canvas { flex: none; width: 42px; }
+@media (max-width: 360px) { #help li { flex-direction: column; gap: 2px; } }
 
 /* Shows how to play with what the player is using. */
 body.touch .keys,

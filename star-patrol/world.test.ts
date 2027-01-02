@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISLANDS, LANDMARKS, LEVELS, LEVEL_COUNT, PATHS, RAILS, awayFrom, cartX, groundX, lavaX, railX, riverX, spaceAt } from './levels.ts';
 import { parseResults } from './progress.ts';
-import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
+import { BEAM_WARNING, CANNON, DIVE, IMPACT_WARNING, LASER, LASER_SECONDS, MAX_POWER, MISSILE_SECONDS, STRIKE_WARNING, WIDTH, World, along, beamAngle, guardsAround, hasBubble, startPower } from './world.ts';
 import type { Controls, Enemy, GameEvent, Start } from './world.ts';
 
 const idle: Controls = { dragX: 0, dragY: 0, moveX: 0, moveY: 0, fire: false };
@@ -111,12 +111,85 @@ test('a shot enemy leaves its pick-up, and flying over it collects it', () => {
   assert.ok(world.score >= 120);
 });
 
-test('missiles can be found three times in every level after the second, the last time just before the boss', () => {
+test('from level 3 there are three special weapons, the last one just before the boss; from level 5 the middle one is the laser', () => {
   LEVELS.forEach(({ waves }, level) => {
-    const at = waves.flatMap(({ drop }, i) => (drop === 'missiles' ? [i] : []));
-    assert.equal(at.length, level < 2 ? 0 : 3, `level ${level + 1}`);
-    if (level >= 2) assert.equal(waves[at[2]!]!.at, Math.max(...waves.map((wave) => wave.at)), `level ${level + 1}`);
+    const found = waves.filter(({ drop }) => drop === 'missiles' || drop === 'laser').sort((a, b) => a.at - b.at);
+    const expected = level < 2 ? [] : ['missiles', level < 4 ? 'missiles' : 'laser', 'missiles'];
+    assert.deepEqual(found.map(({ drop }) => drop), expected, `level ${level + 1}`);
+    if (level >= 2) assert.equal(found[2]!.at, Math.max(...waves.map((wave) => wave.at)), `level ${level + 1}`);
   });
+});
+
+/** In the middle with the laser, and with nothing else around. */
+function withLaser(start: Partial<Start> = {}): World {
+  const world = newWorld(start);
+  Object.assign(world, { laserTime: LASER_SECONDS, safe: 99 });
+  return world;
+}
+
+test('the laser takes the place of the guns for eight seconds', () => {
+  const world = newWorld({ power: 2 });
+  world.pickups = [{ x: world.ship.x, y: world.ship.y, kind: 'laser', time: 0 }];
+  world.step(0.01, idle);
+  assert.equal(world.laserTime, LASER_SECONDS);
+  assert.equal(world.isLaserOn, false);
+  world.safe = 99;
+  const events = run(world, 1, firing);
+  assert.equal(world.isLaserOn, true);
+  assert.ok(events.some(({ type }) => type === 'zap'));
+  assert.ok(!events.some(({ type }) => type === 'shot'));
+  run(world, 7.2, idle);
+  assert.equal(world.laserTime, 0);
+  assert.ok(run(world, 0.5, firing).some(({ type }) => type === 'shot'));
+  assert.equal(world.isLaserOn, false);
+});
+
+test('the laser hurts everything in its path at once, and nothing beside or behind it', () => {
+  const world = withLaser();
+  const { x, y } = world.ship;
+  const [near, far, edge, beside, behind] = [[x, y - 100], [x, 100], [x + 30, 300], [x + 60, 300], [x, y + 60]].map(([left, top]) => enemyAt(left!, top!, { health: 50, kind: 'medium' }));
+  world.enemies = [near!, far!, edge!, beside!, behind!];
+  const health = world.enemies;
+  world.step(0.001, firing);
+  assert.deepEqual(health.map((enemy) => enemy.health < 50), [true, true, true, false, false]);
+  assert.equal(near!.health, 50 - LASER.damage);
+});
+
+test('the laser removes bullets in its path, but not the heavy shells', () => {
+  const world = withLaser();
+  const { x, y } = world.ship;
+  const still = { vx: 0, vy: 0, radius: 5 };
+  world.bullets = [{ x, y: y - 200, ...still }, { x: x + 80, y: y - 200, ...still }, { x, y: y - 300, ...still, look: 'shell' }, { x, y: y + 50, ...still }];
+  world.step(0.001, firing);
+  assert.deepEqual(world.bullets.map((bullet) => Math.round(bullet.x - x)), [80, 0, 0]);
+});
+
+test('the newest special weapon takes the place of the other', () => {
+  const world = newWorld();
+  const collect = (kind: 'missiles' | 'laser'): void => {
+    world.pickups = [{ x: world.ship.x, y: world.ship.y, kind, time: 0 }];
+    world.step(0.001, idle);
+  };
+  collect('missiles');
+  collect('laser');
+  assert.deepEqual([world.missileTime, world.laserTime], [0, LASER_SECONDS]);
+  collect('missiles');
+  assert.deepEqual([world.missileTime, world.laserTime], [MISSILE_SECONDS, 0]);
+});
+
+test('the laser can hurt a boss and what protects it, but not through the shield of the battle station', () => {
+  for (const level of [3, 5]) {
+    const world = atBoss(level);
+    const boss = world.boss!;
+    Object.assign(world, { laserTime: 5, safe: 99 });
+    world.ship.x = boss.x;
+    boss.time = 0;
+    const guards = [...boss.guards!];
+    const { health } = boss;
+    world.step(0.001, firing);
+    assert.ok(boss.guards!.some((left, i) => left < guards[i]!), 'guards');
+    assert.equal(boss.health < health, level === 3);
+  }
 });
 
 test('missiles come on top of the shots for ten seconds', () => {
@@ -152,13 +225,14 @@ test('a missile steers to an enemy, and also hurts the ones next to it', () => {
   assert.deepEqual([target.health, near.health, far.health], [45, 48, 50]);
 });
 
-test('losing a life also loses the missiles, but a shield keeps them', () => {
+test('losing a life also loses the missiles or the laser, but a shield keeps them', () => {
   for (const hasShield of [true, false]) {
     const world = newWorld();
-    Object.assign(world, { safe: 0, hasShield, missileTime: 5 });
+    Object.assign(world, { safe: 0, hasShield, missileTime: 5, laserTime: 5 });
     world.bullets = [{ x: world.ship.x, y: world.ship.y, vx: 0, vy: 0, radius: 5 }];
     world.step(0.01, idle);
     assert.equal(world.missileTime > 0, hasShield);
+    assert.equal(world.laserTime > 0, hasShield);
   }
 });
 
